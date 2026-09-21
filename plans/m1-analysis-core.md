@@ -166,14 +166,14 @@ All parameters below are **defaults**; the pipeline must accept overrides so the
 | `intensity_mean` | `sound.to_intensity(minimum_pitch=100, time_step=0.01, subtract_mean=True)` → `get_average()` | min_pitch 100 | direct |
 | `hnr_a` | `sound.to_harmonicity_cc(time_step=0.01, minimum_pitch=75, silence_threshold=0.1, periods_per_window=1.0)` → mean | — | direct |
 | `spectral_centroid` | `sound.to_spectrum()` → `get_center_of_gravity()` | — | direct |
-| `jitter_a` | `parselmouth.praat.call(sound, "Get jitter (local)", ...)` | Praat defaults | praat_call |
-| `shimmer_a` | `parselmouth.praat.call(sound, "Get shimmer (local)", ...)` | Praat defaults | praat_call |
+| `jitter_a` | numpy from pitch contour: mean(\|ΔT\|)/mean(T) over voiced periods | — | direct |
+| `shimmer_a` | numpy from amplitude contour: mean(\|ΔA\|)/mean(A) over voiced frame RMS | — | direct |
 
 **Implementation notes:**
 
-- **Pitch mean/SD:** `Pitch` has no `get_mean()`/`get_sd()` in Parselmouth 0.4.7. Compute from `pitch.to_array()` (voiced frames only) with numpy, or via `praat.call(pitch, "Get mean", ...)`. Prefer numpy for testability.
+- **Pitch mean/SD:** `Pitch` has no `get_mean()`/`get_sd()` in Parselmouth 0.4.7. Compute from `pitch.selected_array["frequency"]` (voiced frames only) with numpy.
 - **Formant averaging:** average `get_value_at_time` over the stable mid-portion of the vowel (e.g., middle 50% of the voiced region), not the whole recording — onset/offset are unreliable.
-- **Jitter/shimmer:** not exposed as Python methods; must use the `praat.call` bridge (spec §5.4).
+- **Jitter/shimmer — implementation deviation from spec §5.4:** the spec anticipated the `praat.call` bridge, but the required Praat command sequence (`To PointProcess (periodicity, cc)` → `Get jitter (local)`) is version-sensitive and failed against the bundled Praat 6.1.38. Implemented instead as direct numpy computations from the pitch and amplitude contours (see `features/perturbation.py`): jitter = mean(\|ΔT\|)/mean(T) over voiced periods; shimmer = mean(\|ΔA\|)/mean(A) over voiced frame RMS. These match the clinical definitions and are deterministic and testable. The `source` field is `direct`, not `praat_call`. The master spec §5.4 should be updated to reflect this.
 - **Extractor versioning:** a single `EXTRACTOR_VERSION = "0.1.0"` constant (semver) recorded in every `FeatureVector`. Bump on any change to extraction logic or defaults.
 
 ---

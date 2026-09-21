@@ -200,8 +200,10 @@ Recording (WAV) → Quality checks → Per-stimulus extraction → Aggregation �
 | Intensity | `Sound.to_intensity(minimum_pitch, time_step, subtract_mean)` |
 | HNR | `Sound.to_harmonicity_cc(time_step, minimum_pitch, silence_threshold, periods_per_window)` |
 | Spectral centroid | `Sound.to_spectrum()` → `Spectrum.get_center_of_gravity()` |
-| Jitter / shimmer | `parselmouth.praat.call(sound, "Get jitter (local)", ...)` etc. |
-| Pitch mean / SD | `pitch.to_array()` + numpy, or `praat.call(pitch, "Get mean", ...)` |
+| Jitter / shimmer | numpy from pitch/amplitude contours (see note below) |
+| Pitch mean / SD | `pitch.selected_array["frequency"]` + numpy (voiced frames only) |
+
+**Jitter/shimmer note:** the `praat.call` bridge was originally planned, but the required Praat command sequence (`To PointProcess (periodicity, cc)` → `Get jitter (local)`) is version-sensitive and failed against the bundled Praat 6.1.38. Implemented as direct numpy computations matching the clinical definitions: jitter = mean(\|ΔT\|)/mean(T) over voiced periods; shimmer = mean(\|ΔA\|)/mean(A) over voiced frame RMS. See M1 ticket §5.4.
 
 ### 5.5 Measurement reliability guardrails
 

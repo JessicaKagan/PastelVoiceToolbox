@@ -16,7 +16,7 @@ all extractors, because:
   wrapped in a ``Sound`` before analysis.
 
 If extractors took file paths, each feature would re-load the same audio
-(15 features x re-loading = wasteful). The shared ``Sound`` is the unit of
+(14 features x re-loading = wasteful). The shared ``Sound`` is the unit of
 work for the whole pipeline.
 """
 
