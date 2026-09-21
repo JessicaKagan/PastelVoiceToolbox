@@ -185,6 +185,7 @@ Run **before** extraction. Each check returns `PASS`, `FLAG`, or `REJECT` (§4.1
 | Check | Rule | Result |
 |---|---|---|
 | Sample rate | `sound.sampling_frequency >= 44100` | REJECT below 44.1 kHz |
+| Duration | recording duration >= minimum per stimulus kind (1.5 s for vowels, 2.5 s for sentence — starting values) | REJECT if too short to analyze |
 | Clipping | peak amplitude < 0.99 (configurable) | REJECT if clipped |
 | SNR | `SNR_dB = 20·log10(RMS_voiced / RMS_noise_floor)`; noise floor = 10th percentile of frame RMS, signal = median RMS of voiced frames | REJECT if < 20 dB; FLAG if 20–25 dB (marginal) |
 | Voiced frames | `pitch.count_voiced_frames() / total_frames >= threshold` (0.5 for vowels, 0.3 for sentence) | REJECT below threshold |
