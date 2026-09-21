@@ -45,7 +45,9 @@ def test_high_sample_rate_accepted(sine_wav):
 
 
 def test_short_duration_rejected(sine_wav):
-    sound = parselmouth.Sound(str(sine_wav(200.0, duration=0.5)))
+    # The sine fixture adds 0.5 s of silence at each end, so a 0.3 s tone
+    # yields 1.3 s total — below the 1.5 s vowel minimum.
+    sound = parselmouth.Sound(str(sine_wav(200.0, duration=0.3)))
     results = _run(sound)
     assert results["duration"] is CheckResult.REJECT
 

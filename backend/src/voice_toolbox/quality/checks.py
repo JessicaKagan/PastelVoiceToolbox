@@ -18,6 +18,9 @@ MIN_SAMPLE_RATE = 44100.0
 MAX_PEAK_AMPLITUDE = 0.99
 SNR_REJECT_DB = 20.0
 SNR_FLAG_DB = 25.0
+# Below this absolute signal level (approx -50 dBFS) the recording is
+# effectively silence; the SNR ratio is meaningless.
+ABSOLUTE_SILENCE_THRESHOLD = 0.003
 VOICED_FRACTION_THRESHOLDS = {"vowel": 0.5, "sentence": 0.3}
 MIN_DURATION_SECONDS = {"vowel": 1.5, "sentence": 2.5}
 FORMANT_VARIANCE_FLAG_HZ = 200.0  # inter-frame SD threshold for F1-F3
@@ -62,8 +65,12 @@ def _check_clipping(context: CheckContext) -> tuple[CheckResult, str]:
 
 
 def _frame_rms(sound: parselmouth.Sound, frame_length: float = 0.03) -> np.ndarray:
-    """RMS per frame, used for noise-floor and signal estimation."""
-    values = sound.values
+    """RMS per frame, used for noise-floor and signal estimation.
+
+    ``sound.values`` is 2D ``(n_channels, n_samples)`` even for mono; use
+    the first channel.
+    """
+    values = sound.values[0]
     sample_rate = sound.sampling_frequency
     frame_size = max(1, int(frame_length * sample_rate))
     n_frames = len(values) // frame_size
@@ -72,9 +79,18 @@ def _frame_rms(sound: parselmouth.Sound, frame_length: float = 0.03) -> np.ndarr
 
 
 def _check_snr(context: CheckContext) -> tuple[CheckResult, str]:
+    """Estimate SNR from the quietest vs. loudest frames.
+
+    The recording protocol includes leading/trailing silence, so the 10th
+    percentile of frame RMS approximates the noise floor and the 90th
+    percentile approximates the signal. A recording with no dynamic range
+    (e.g., a pure tone) has no distinguishable noise floor and passes.
+    """
     rms = _frame_rms(context.sound)
     noise_floor = float(np.percentile(rms, 10))
-    signal = float(np.median(rms))
+    signal = float(np.percentile(rms, 90))
+    if signal < ABSOLUTE_SILENCE_THRESHOLD:
+        return CheckResult.REJECT, f"Signal too quiet (RMS {signal:.5f})"
     if noise_floor <= 0.0:
         return CheckResult.PASS, "No measurable noise floor"
     snr_db = 20.0 * np.log10(signal / noise_floor)
@@ -107,8 +123,10 @@ def _check_formant_confidence(context: CheckContext) -> tuple[CheckResult, str]:
         return CheckResult.PASS, "Formant confidence only checked on vowels"
     formant = context.sound.to_formant_burg()
     pitch = context.sound.to_pitch_ac()
-    selected = pitch.selected_array
-    voiced_indices = np.where(selected > 0.0)[0]
+    # selected_array is a structured array with a 'frequency' field;
+    # unvoiced frames have frequency 0.0.
+    frequencies = pitch.selected_array["frequency"]
+    voiced_indices = np.where(frequencies > 0.0)[0]
     if voiced_indices.size == 0:
         return CheckResult.PASS, "No voiced frames; other checks will catch this"
     start_index = voiced_indices[0]

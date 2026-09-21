@@ -31,9 +31,26 @@ def _write_wav(samples: np.ndarray, path: Path, sample_rate: int = SAMPLE_RATE) 
     return path
 
 
+# Leading/trailing silence added to fixtures so the SNR check has a
+# measurable noise floor, matching the real recording protocol (a moment of
+# silence before/after phonation).
+SILENCE_SECONDS = 0.5
+
+
+def _with_silence(samples: np.ndarray, sample_rate: int, noise_std: float) -> np.ndarray:
+    """Prepend/append noise-only silence around a signal."""
+    rng = np.random.default_rng(1)
+    n_silence = int(SILENCE_SECONDS * sample_rate)
+    silence = rng.normal(0.0, noise_std, size=n_silence)
+    return np.concatenate([silence, samples, silence])
+
+
 @pytest.fixture
 def sine_wav(tmp_path: Path):
-    """Write a sine wave WAV; returns a factory (freq, duration, amplitude)."""
+    """Write a sine wave WAV with leading/trailing silence.
+
+    Returns a factory (freq, duration, amplitude).
+    """
 
     def _make(
         frequency: float,
@@ -42,7 +59,8 @@ def sine_wav(tmp_path: Path):
         sample_rate: int = SAMPLE_RATE,
     ) -> Path:
         time = np.arange(int(duration * sample_rate)) / sample_rate
-        samples = amplitude * np.sin(2 * np.pi * frequency * time)
+        tone = amplitude * np.sin(2 * np.pi * frequency * time)
+        samples = _with_silence(tone, sample_rate, noise_std=1e-5)
         return _write_wav(samples, tmp_path / f"sine_{frequency}_{duration}.wav", sample_rate)
 
     return _make
@@ -50,7 +68,11 @@ def sine_wav(tmp_path: Path):
 
 @pytest.fixture
 def noisy_tone_wav(tmp_path: Path):
-    """Write a tone + noise WAV with a target SNR; returns a factory."""
+    """Write a tone + noise WAV with a target SNR; returns a factory.
+
+    The leading/trailing silence contains only the noise, so the SNR check
+    measures the noise floor from those regions.
+    """
 
     def _make(
         frequency: float,
@@ -63,8 +85,10 @@ def noisy_tone_wav(tmp_path: Path):
         tone = amplitude * np.sin(2 * np.pi * frequency * time)
         # Noise power scaled to achieve the requested SNR.
         noise_power = amplitude**2 / 2 / (10 ** (snr_db / 10))
-        noise = rng.normal(0.0, np.sqrt(noise_power), size=tone.shape)
-        return _write_wav(tone + noise, tmp_path / f"tone_{frequency}_snr{snr_db}.wav")
+        noise_std = np.sqrt(noise_power)
+        noise = rng.normal(0.0, noise_std, size=tone.shape)
+        samples = _with_silence(tone + noise, SAMPLE_RATE, noise_std=noise_std)
+        return _write_wav(samples, tmp_path / f"tone_{frequency}_snr{snr_db}.wav")
 
     return _make
 
