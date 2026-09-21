@@ -2,6 +2,22 @@
 
 Goals reference features by id; they never compute them (spec §4.1). The
 catalog is the single source of truth for what can be extracted and how.
+
+DESIGN NOTE: extractor signature
+--------------------------------
+Extractors take ``(parselmouth.Sound, params) -> float``. The pipeline loads
+the audio once (``parselmouth.Sound(path)``) and shares that object across
+all extractors, because:
+
+- Loading/decoding audio from disk is the expensive operation; running
+  Parselmouth analyses on an in-memory ``Sound`` is comparatively cheap.
+- Parselmouth's algorithms (``to_pitch_ac``, ``to_formant_burg``, ...) are
+  methods *on* ``Sound``, so a raw numpy array would still need to be
+  wrapped in a ``Sound`` before analysis.
+
+If extractors took file paths, each feature would re-load the same audio
+(15 features x re-loading = wasteful). The shared ``Sound`` is the unit of
+work for the whole pipeline.
 """
 
 from __future__ import annotations
