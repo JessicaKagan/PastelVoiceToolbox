@@ -1,0 +1,85 @@
+# Voice Toolbox — Backend (Analysis Core)
+
+The **measurement layer** of Voice Toolbox: a goal-agnostic acoustic feature
+extraction pipeline built on [Parselmouth](https://parselmouth.readthedocs.io/)
+(Praat in Python). It takes audio recordings, validates their quality,
+extracts the v1 feature set, aggregates repeated trials, and emits
+`FeatureVector`s with full provenance.
+
+This is M1 of the [product spec](../plans/voice-toolbox-spec.md) — see the
+[M1 ticket](../plans/m1-analysis-core.md) for scope and definition of done.
+
+## Install
+
+Requires Python 3.11+ (developed on 3.14).
+
+```bash
+# from the repository root
+pip install -e "backend/[dev]"
+```
+
+> **Note:** the Parselmouth package on PyPI is named **`praat-parselmouth`** —
+> the plain `parselmouth` name is an unrelated Google Ads library.
+
+## Run tests
+
+```bash
+cd backend
+pytest
+```
+
+Tests use synthetic audio with known ground-truth values (sine waves for F0,
+source-filter synthesized vowels for formants, jittered tones for
+perturbation), so assertions are exact and deterministic.
+
+## Usage
+
+```python
+from voice_toolbox import analyze_recording, analyze_session
+from voice_toolbox.stimuli import get_stimulus
+
+# Analyze a single recording for one stimulus.
+vector = analyze_recording("recording.wav", get_stimulus("a_v1"))
+print(vector.features)   # {"f0_mean_sustained": ..., "f1_a": ..., ...}
+print(vector.quality)    # QualityReport (PASS/FLAG/REJECT per check)
+
+# Analyze a session: repeated trials of the same stimulus are
+# median-aggregated per feature.
+vectors = analyze_session([
+    ("trial1.wav", get_stimulus("a_v1")),
+    ("trial2.wav", get_stimulus("a_v1")),
+    ("sentence.wav", get_stimulus("sentence_v1")),
+])
+```
+
+## Package layout
+
+```
+src/voice_toolbox/
+├── models.py            # CheckResult, QualityReport, FeatureVector, Stimulus
+├── stimuli.py           # versioned, immutable stimulus set (v1)
+├── quality/checks.py    # sample rate, duration, clipping, SNR, voiced
+│                        # frames, formant confidence, device change
+├── features/
+│   ├── catalog.py       # FeatureCatalog registry + extractor signature
+│   ├── pitch.py         # F0 mean / SD
+│   ├── formants.py      # F1-F3 on sustained vowels
+│   ├── intensity.py     # mean intensity
+│   ├── harmonicity.py   # HNR
+│   ├── spectral.py      # spectral centroid (brightness proxy)
+│   └── perturbation.py  # jitter / shimmer (numpy from pitch/amplitude)
+└── pipeline.py          # load → check → extract → aggregate
+```
+
+## Design notes
+
+- **Extractor signature:** extractors take `(parselmouth.Sound, params) ->
+  float`. The pipeline loads audio once and shares the `Sound` across all
+  extractors — loading is the expensive operation, and Parselmouth's
+  algorithms are methods on `Sound`. See `features/catalog.py`.
+- **Stimulus versioning:** stimuli are immutable and versioned. Changing a
+  prompt requires a new version; never edit in place. See `stimuli.py`.
+- **Quality outcomes:** each check returns PASS / FLAG / REJECT. REJECT stops
+  the pipeline; FLAG proceeds with a caveat recorded on the report.
+- **Provenance:** every `FeatureVector` records `extractor_version` and the
+  params used, so results can be re-derived if extraction logic changes.
