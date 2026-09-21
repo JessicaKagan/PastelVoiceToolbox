@@ -42,36 +42,42 @@ Build the **measurement layer**: the goal-agnostic acoustic feature extraction p
 Monorepo layout (backend lives under `backend/`; frontend and infra arrive in later milestones):
 
 ```
-backend/
-├── pyproject.toml
-├── src/
-│   └── voice_toolbox/
-│       ├── __init__.py
-│       ├── models.py            # FeatureVector, QualityReport, Stimulus dataclasses
-│       ├── stimuli.py           # versioned stimulus set definitions
-│       ├── quality/
-│       │   ├── __init__.py
-│       │   └── checks.py        # quality check functions
-│       ├── features/
-│       │   ├── __init__.py
-│       │   ├── catalog.py       # FeatureCatalog registry
-│       │   ├── pitch.py         # F0 extractors
-│       │   ├── formants.py      # F1–F3 extractors
-│       │   ├── intensity.py     # intensity extractors
-│       │   ├── harmonicity.py   # HNR extractors
-│       │   ├── spectral.py      # spectral centroid
-│       │   └── perturbation.py  # jitter/shimmer via praat.call bridge
-│       └── pipeline.py          # orchestration: load → check → extract → aggregate
-└── tests/
-    ├── conftest.py              # synthetic audio fixtures
-    ├── test_quality.py
-    ├── test_pitch.py
-    ├── test_formants.py
-    ├── test_intensity.py
-    ├── test_harmonicity.py
-    ├── test_spectral.py
-    ├── test_perturbation.py
-    └── test_pipeline.py
+voice-toolbox/
+├── README.md                # master README (root) — see §9
+├── backend/
+│   ├── README.md            # component README: install, run tests, use the pipeline API
+│   ├── pyproject.toml
+│   ├── src/
+│   │   └── voice_toolbox/
+│   │       ├── __init__.py
+│   │       ├── models.py            # FeatureVector, QualityReport, Stimulus dataclasses
+│   │       ├── stimuli.py           # versioned stimulus set definitions
+│   │       ├── quality/
+│   │       │   ├── __init__.py
+│   │       │   └── checks.py        # quality check functions
+│   │       ├── features/
+│   │       │   ├── __init__.py
+│   │       │   ├── catalog.py       # FeatureCatalog registry
+│   │       │   ├── pitch.py         # F0 extractors
+│   │       │   ├── formants.py      # F1–F3 extractors
+│   │       │   ├── intensity.py     # intensity extractors
+│   │       │   ├── harmonicity.py   # HNR extractors
+│   │       │   ├── spectral.py      # spectral centroid
+│   │       │   └── perturbation.py  # jitter/shimmer via praat.call bridge
+│   │       └── pipeline.py          # orchestration: load → check → extract → aggregate
+│   └── tests/
+│       ├── conftest.py              # synthetic audio fixtures
+│       ├── test_quality.py
+│       ├── test_pitch.py
+│       ├── test_formants.py
+│       ├── test_intensity.py
+│       ├── test_harmonicity.py
+│       ├── test_spectral.py
+│       ├── test_perturbation.py
+│       └── test_pipeline.py
+└── plans/                   # spec + milestone tickets
+    ├── voice-toolbox-spec.md
+    └── m1-analysis-core.md
 ```
 
 **Dependencies:** Python 3.11+, `parselmouth` 0.4.x, `numpy`. Dev: `pytest`.
@@ -253,7 +259,8 @@ Synthetic audio with **known ground-truth values** — deterministic, no privacy
 - [ ] `analyze_recording` / `analyze_session` produce `FeatureVector`s with provenance
 - [ ] Trial aggregation (median) implemented and tested
 - [ ] Full test suite passes on synthetic audio
-- [ ] Package installable (`pip install -e backend/` or equivalent) with a minimal README
+- [ ] Package installable (`pip install -e backend/` or equivalent) with a minimal `backend/README.md`
+- [ ] **Root `README.md`** created: project pitch, architecture at a glance (measurement layer → goal layer, web → API → Parselmouth), component map, quickstart (install + run analysis package; `docker compose up` noted as arriving in M6), and links to the spec and milestone tickets
 
 ---
 
