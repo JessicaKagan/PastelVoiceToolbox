@@ -1,6 +1,3 @@
-TODO:
-- Give this spec a proper readover. Treat it like the work of someone who's enthusiastic and systems minded (particularly for tech), but only knows so much about speech pathology. Skepticism and rigor win the day!
-
 # Voice Toolbox — Product & Technical Specification
 
 **Status:** Draft v0.1
@@ -13,7 +10,7 @@ TODO:
 
 ### 1.1 Problem statement
 
-Voice training is highly subjective. Learners struggle to know whether their practice is producing real change, and coaches lack objective, longitudinal evidence of progress. Meanwhile, acoustic analysis software (Praat/Parselmouth) can extract precise, well-researched measurements of vocal features — pitch, resonance (formants), intensity, and clarity — but these tools are research-grade and unusable by non-experts.
+Voice training is highly subjective. Learners struggle to know whether their practice is producing real change, and coaches lack objective, longitudinal evidence of progress. Meanwhile, acoustic analysis software (Praat/Parselmouth) can extract precise, well-researched measurements of vocal features — pitch, resonance (formants), intensity, and clarity — but these tools are research-grade and not approachable for most learners without specialized training.
 
 **Thesis:** By tying specific acoustic measurements to a user's voice goals, and tracking them over time, we can make subjective voice training objectively measurable — without removing the human, subjective experience of voice.
 
@@ -30,7 +27,7 @@ A web application where users:
 
 **Primary:** People engaged in gender-affirming voice training (transfeminine, transmasculine, and non-binary voice work), self-directed or with a coach.
 
-**Why this slice:** Resonance and pitch are the core of gendered voice perception; Praat-based acoustic protocols are standardized in clinical literature for this population; the subjective→objective mapping is well documented.
+**Why this slice:** Resonance and pitch are the core of gendered voice perception; Praat-based acoustic protocols are standardized in clinical literature for this population; the subjective→objective mapping is well documented. Beyond pitch and resonance, other trackable dimensions include **volume emphasis** (stereotypically masculine) and **pitch variation** (stereotypically feminine) — both measurable from the fixed sentence (intensity mean/SD, F0 SD) and planned as goal components in later versions.
 
 ### 1.4 Long-term vision
 
@@ -71,7 +68,7 @@ Support a wide variety of voice goal types (singers, public speakers, accent mod
 
 ### 3.2 Core user journey
 
-1. **Onboarding:** Create account → guided goal wizard → first recording session (becomes baseline).
+1. **Onboarding:** Guided goal wizard → first recording session (becomes baseline). **Account creation is not a hard barrier to trying the app** — a guest can complete a session and see a report without an account; an account is required only to save a baseline and track progress over time. (Feedback note: build the account framework first, then open guest options as appropriate.)
 2. **Session flow:** Record sustained /a/ (×2–3 trials) → record /i/ (optional) → read one fixed sentence → brief self-rating.
 3. **Report:** See per-session feature values, pitch contour, formant values, and how this session compares to baseline.
 4. **Dashboard:** See composite progress: F0 gauge vs. target, resonance trend chart, dual-track overlay.
@@ -102,7 +99,8 @@ The pluggability of goal types comes from a strict separation:
 ```
 
 - **Feature Catalog:** a named registry of acoustic measures. Goals *reference* features; they never compute them.
-- **Goal Type abstraction:** each goal declares which features it needs and how it turns them into a progress score. New goal = new plugin, not a rewrite.
+- **Goal Type abstraction:** each goal type declares which features it needs and how it turns them into a progress score. New goal type = new plugin, not a rewrite.
+- **Goal composition:** a user-facing `Goal` is composed of one or more `GoalComponent`s, each backed by a `GoalType` instance. The Goal's composition strategy defines how component scores combine into an overall progress score (see §4.4).
 - **Goal-agnostic data model:** sessions store raw audio (opt-in) + extracted feature vectors. Progress is computed/derived, not stored in a goal-specific way.
 
 ### 4.2 Entities
@@ -110,8 +108,9 @@ The pluggability of goal types comes from a strict separation:
 | Entity | Description |
 |---|---|
 | `User` | Account, auth, privacy preferences |
-| `Goal` | A goal instance: `goal_type`, `config` (JSON, e.g., target F0 range), `baseline_session_id`, `status` |
-| `GoalType` | Registry entry: `id`, `name`, `required_features[]`, `progress_fn` (code reference), `config_schema` (JSON Schema) |
+| `Goal` | A user-facing objective (e.g., "androgynous voice") composed of one or more `GoalComponent`s; holds the composition strategy, baseline reference, and status |
+| `GoalComponent` | One measurable dimension of a Goal, backed by a `GoalType` instance with its own config and weight (e.g., F0 zone target, resonance trend) |
+| `GoalType` | Registry entry: `id`, `name`, `progress_shape` (`directional` / `zone` / `trend`), `required_features[]`, `progress_fn` (code reference), `config_schema` (JSON Schema) |
 | `Stimulus` | Versioned, immutable recording prompt (e.g., "sustained /a/", "fixed sentence v1") |
 | `Session` | One recording session: user, timestamp, stimulus set version, self-rating, status |
 | `Recording` | One audio capture within a session: stimulus, audio file ref (if retained), quality flags |
@@ -135,6 +134,27 @@ The pluggability of goal types comes from a strict separation:
 
 **Spec note:** Each feature has a `source` field — `direct` (Python API) or `praat_call` (bridge via `parselmouth.praat.call`). Jitter/shimmer and pitch mean/SD require the `praat_call` bridge in Parselmouth 0.4.7.
 
+### 4.4 Goal composition
+
+A `Goal` is a user-facing objective composed of one or more `GoalComponent`s. Each component is an instance of a `GoalType` with its own config and weight. The Goal's **composition strategy** (data, not code) defines how component progress scores combine into the overall goal progress:
+
+| Strategy | Behavior | Example |
+|---|---|---|
+| `weighted_sum` | Weighted average of component scores | Alex's "feminine voice": 0.6 × F0 target + 0.4 × resonance trend |
+| `all_required` | Overall progress only advances if all components move | Harris's "androgynous voice": F0 AND resonance AND variability must all converge |
+| `any` | Progress if any component moves | Exploration mode: "try anything, see what changes" |
+| `custom` | Named composition function, registered like GoalTypes | Future composite goals |
+
+**Progress shapes** (on `GoalType`):
+
+| Shape | Meaning | Example |
+|---|---|---|
+| `directional` | Move toward a target (raise/lower) | Alex's pitch target |
+| `zone` | Converge to / stay within a range | **Harris's androgyny** — the goal is a perceptual middle, not a max |
+| `trend` | Direction of change over time | Resonance brightness |
+
+A simple goal (e.g., "raise pitch") is a Goal with a single component. A composite goal (e.g., "androgynous voice") is a Goal with multiple components and a composition strategy. This keeps the GoalType plugin abstraction intact while supporting both simple and composite user objectives.
+
 ---
 
 ## 5. Acoustic Analysis Protocol
@@ -151,11 +171,14 @@ The pluggability of goal types comes from a strict separation:
 
 **Hard requirement:** The stimulus set is a **versioned, immutable asset**. The same sentence every time is what makes longitudinal comparison valid. Changing a stimulus requires a new version; sessions record which version they used.
 
+**Versioning mechanics:** each stimulus set release gets a monotonically increasing version number (e.g., `v1`, `v2`). The `Stimulus` entity (§4.2) carries the version; a session records the stimulus set version it used. Old versions remain queryable so historical sessions stay comparable. Changing any stimulus text or prompt requires a new version — never an in-place edit.
+
 ### 5.2 Rationale
 
 - **Sustained vowels** give the most reproducible formant extraction (stable vocal tract, no coarticulation) — essential for detecting real change over time with low measurement noise.
 - **A short fixed sentence** captures real-speech F0, variability, and intensity — the strongest perceptual correlates — at a fraction of the variance of a full reading passage.
 - **Clinical precedent:** mirrors the CAPE-V protocol shape (sustained vowels + standardized sentence).
+- **Reading passage (future):** a full reading passage may be valuable for measuring vocal endurance over longer connected speech; noted as a goal-type extension in §12.
 
 ### 5.3 Feature extraction pipeline
 
@@ -186,6 +209,7 @@ Recording (WAV) → Quality checks → Per-stimulus extraction → Aggregation �
 - Minimum recording quality checks before analysis is accepted.
 - Multiple trials per vowel, median-aggregated.
 - **Microphone calibration note:** absolute formant values vary by microphone. The primary signal is **relative change over time**; the app recommends "same device for consistent tracking" and should surface this in the UI.
+- **Microphone switch handling:** if a user switches devices, the app should detect/flag the change (device fingerprint on upload) and recommend re-baselining. Relative trends within a device remain valid; cross-device comparisons are labeled as less reliable. (See §6.3 and §10.3.)
 
 ---
 
@@ -193,9 +217,13 @@ Recording (WAV) → Quality checks → Per-stimulus extraction → Aggregation �
 
 ### 6.1 Hybrid model
 
-- **F0: target-based.** User sets a target F0 range (via guided wizard, §7.4). Progress = distance-to-target over time.
-- **Resonance: trend-based.** Formants are vowel-dependent and harder to target absolutely. Progress = direction of change in F1/F2/F3 over time, presented as trends.
-- **Composite dashboard** combines both, plus the dual-track subjective overlay.
+Progress is computed per `GoalComponent` (each backed by a `GoalType` with a `progress_shape`), then combined by the Goal's composition strategy (§4.4):
+
+- **F0: target-based (`directional`).** User sets a target F0 range (via guided wizard, §10.2). Component progress = distance-to-target over time.
+- **Resonance: trend-based (`trend`).** Formants are vowel-dependent and harder to target absolutely. Component progress = direction of change in F1/F2/F3 over time, presented as trends.
+- **Balance goals (`zone`).** Converge to a perceptual middle — e.g., mid-range F0 with specific formant relationships. Component progress = proximity to the zone, not maximization. This is useful for androgynous voice goals (see Harris's persona in 3.1).
+- **Volume & pitch variation.** Stereotypically masculine speech emphasizes volume; stereotypically feminine speech emphasizes pitch variation. Both are trackable: intensity mean/SD and F0 SD over the fixed sentence. (Feedback note: add as goal components in a later version; the Feature Catalog already supports the inputs.)
+- **Composite dashboard** combines component scores via the Goal's composition strategy, plus the dual-track subjective overlay.
 
 ### 6.2 Dual-track (subjective anchoring)
 
@@ -206,6 +234,7 @@ Each session includes a brief self-rating (e.g., "how does your voice feel/sound
 - **First completed session = baseline** (no special "baseline session" required).
 - User can **re-baseline** at any time (e.g., after voice change, surgery, long break).
 - Progress is always computed relative to the current baseline.
+- **Microphone/device switch:** absolute values are device-dependent. If a user switches devices, the app should flag the change and recommend re-baselining; relative trends within a device remain valid. (See §5.5 and §10.3.)
 
 ---
 
@@ -218,8 +247,11 @@ Each session includes a brief self-rating (e.g., "how does your voice feel/sound
 | POST | `/auth/register` | Create account |
 | POST | `/auth/login` | Authenticate (JWT) |
 | GET | `/goals` | List user's goals |
-| POST | `/goals` | Create goal (via wizard payload) |
+| POST | `/goals` | Create goal (via wizard payload: components + composition strategy) |
 | GET | `/goals/{id}` | Goal detail + progress |
+| POST | `/goals/{id}/components` | Add a GoalComponent to a goal |
+| PATCH | `/goals/{id}/components/{cid}` | Update component config / weight |
+| DELETE | `/goals/{id}/components/{cid}` | Remove a component |
 | POST | `/goals/{id}/baseline` | Re-baseline |
 | GET | `/stimuli` | List current stimulus set (versioned) |
 | POST | `/sessions` | Create session (records stimulus set version) |
@@ -239,6 +271,8 @@ Each session includes a brief self-rating (e.g., "how does your voice feel/sound
 4. Worker: quality checks → extraction → aggregation → FeatureVector → progress computation.
 5. Client polls `GET /sessions/{id}` until status = `analyzed`.
 
+**Polling vs. WebSockets:** polling is the v1 choice — simple, stateless, and perfectly adequate at v1 scale. A WebSocket endpoint (`/ws/sessions/{id}/status`) is a viable later enhancement for instant status pushes; pros are lower latency and no polling overhead, cons are connection management and reconnection logic. The spec treats this as a contained change behind the status-check seam.
+
 ---
 
 ## 8. Data Model & Storage
@@ -253,18 +287,29 @@ Each session includes a brief self-rating (e.g., "how does your voice feel/sound
 
 - **Raw audio: opt-in only.** Stored encrypted (S3-compatible object storage, e.g., MinIO in v1).
 - **Deletable-by-design:** every recording has a delete path; deletion removes the object and its references.
+- **Undo-friendly deletion:** when a user deletes raw audio, offer a grace period (e.g., 10–15 minutes) during which deletion can be undone, rather than an immediate irreversible delete. Never use a warning when an undo is possible. (Feedback note: not needed for MVP, but designed in from the start.)
 - **Features always stored** (they are the product); raw audio is a convenience.
 
 ### 8.3 Schema sketch
 
 ```
 users(id, email, password_hash, created_at)
-goals(id, user_id, goal_type, config JSONB, baseline_session_id, status, created_at)
-goal_types(id, name, required_features JSONB, config_schema JSONB)
+goals(id, user_id, name, composition JSONB, baseline_session_id, status, created_at)
+goal_components(id, goal_id, goal_type, config JSONB, weight, created_at)
+goal_types(id, name, progress_shape, required_features JSONB, config_schema JSONB)
 stimuli(id, version, kind, prompt_text, created_at)
 sessions(id, user_id, stimulus_set_version, self_rating JSONB, status, created_at)
 recordings(id, session_id, stimulus_id, audio_ref, quality_flags JSONB, created_at)
 feature_vectors(id, recording_id, features JSONB, extractor_version, params JSONB, created_at)
+```
+
+**Entity relationship sketch:**
+
+```
+User 1───* Goal 1───* GoalComponent *───1 GoalType
+User 1───* Session *───1 Stimulus (versioned)
+Session 1───* Recording 1───1 FeatureVector
+Goal *───1 Baseline (references a Session)
 ```
 
 ---
@@ -291,7 +336,7 @@ React + TypeScript (Vite). Web Audio API / MediaRecorder for recording. Recharts
 | Screen | Contents |
 |---|---|
 | Onboarding | Account creation, privacy consent, goal wizard |
-| Goal wizard | Direction picker (raise pitch / brighten resonance / both) → suggested target F0 range from published references → adjustable → confirm |
+| Goal wizard | Direction picker (raise pitch / brighten resonance / balance / both) → wizard builds GoalComponents from the choice → suggested target F0 range from published references → adjustable → confirm composition strategy |
 | Session flow | Guided recording: /a/ ×2–3, /i/ (optional), fixed sentence; quality feedback; self-rating |
 | Session report | Per-session feature values, pitch contour, formant values per vowel, comparison to baseline |
 | Dashboard | F0 gauge vs. target range; resonance trend chart (F1/F2/F3 over time); dual-track overlay (objective vs. subjective); re-baseline control |
@@ -300,6 +345,7 @@ React + TypeScript (Vite). Web Audio API / MediaRecorder for recording. Recharts
 
 - No acoustic jargon without plain-language explanation.
 - "Same device recommended" guidance for consistent tracking.
+- **Device switch:** minimize disruption by making re-baselining easy and by labeling which device each session was recorded on, so users understand why values may shift.
 - Progress framing is supportive, not judgmental; the app measures, it does not grade the person.
 
 ---
@@ -323,7 +369,9 @@ Parselmouth analysis is CPU-bound and single-threaded. Analysis runs in a **work
 
 ### 11.3 Audio upload pattern (v1)
 
-**Upload-to-backend-then-analyze:** browser uploads WAV → backend stores temporarily → worker analyzes → features stored → raw audio deleted (or kept if opted in). Simple and sufficient for ~10–20 MB sessions. **Scale path:** presigned-URL direct-to-storage (noted, not built in v1).
+**Upload-to-backend-then-analyze:** browser uploads audio → backend stores temporarily → worker analyzes → features stored → raw audio deleted (or kept if opted in). Simple and sufficient for v1 sessions. **Scale path:** presigned-URL direct-to-storage (noted, not built in v1).
+
+**Audio format:** WAV is large (~10–20 MB per 2-minute session). Use **FLAC (lossless compressed)** for storage and upload — roughly half the size with no quality loss, and Parselmouth reads FLAC natively. Reconsider only if a specific analysis step requires WAV.
 
 ### 11.4 Scaling path
 
@@ -360,8 +408,10 @@ Each milestone is independently verifiable; the vertical slice is complete at M4
 
 ## 14. Open Questions (to resolve during implementation)
 
-- Exact fixed sentence text (needs to be phonetically balanced and appropriate for the audience).
-- Published reference ranges for target F0 suggestions (source citations needed).
+- Fixed sentence text: offer a small set of phonetically balanced sentences so users can choose one that feels comfortable; each is versioned (§5.1).
+- Published reference ranges for target F0 suggestions and starting goal recommendations (source citations needed).
 - Self-rating scale design (validated instrument vs. simple Likert).
 - Whether /i/ is required or optional in v1.
 - Formant ceiling settings for transmasculine vs. transfeminine users (maximum_formant parameter).
+- Device fingerprinting approach for detecting microphone switches (§5.5).
+- Guest-mode scope: which features are available without an account (§3.2).
