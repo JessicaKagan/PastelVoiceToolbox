@@ -83,11 +83,17 @@ backend/
 ### 4.1 Models (`models.py`)
 
 ```python
+class CheckResult(Enum):
+    PASS = "pass"
+    FLAG = "flag"      # analyzable, but results carry a reliability caveat
+    REJECT = "reject"  # not analyzable; pipeline stops
+
 @dataclass
 class QualityReport:
-    passed: bool
-    checks: dict[str, bool]      # check_name -> passed
+    passed: bool                 # False if any check REJECTs
+    checks: dict[str, CheckResult]
     details: dict[str, str]      # check_name -> human-readable message
+    flags: list[str]             # human-readable caveats for FLAG results
 
 @dataclass
 class FeatureVector:
@@ -168,16 +174,24 @@ All parameters below are **defaults**; the pipeline must accept overrides so the
 
 ## 6. Quality checks (`quality/checks.py`)
 
-Run **before** extraction. A failed check either rejects the recording or flags it (decision per check below).
+Run **before** extraction. Each check returns `PASS`, `FLAG`, or `REJECT` (§4.1). A `REJECT` stops the pipeline; a `FLAG` proceeds but records a caveat on the report.
 
-| Check | Rule | Failure action |
+| Check | Rule | Result |
 |---|---|---|
-| Sample rate | `sound.sampling_frequency >= 44100` | reject |
-| Clipping | peak amplitude < 0.99 (configurable) | reject |
-| SNR | signal energy vs. noise floor above threshold (measure from leading/trailing silence) | reject |
-| Voiced frames | `pitch.count_voiced_frames() / total_frames >= threshold` (0.5 for vowels, 0.3 for sentence) | reject |
+| Sample rate | `sound.sampling_frequency >= 44100` | REJECT below 44.1 kHz |
+| Clipping | peak amplitude < 0.99 (configurable) | REJECT if clipped |
+| SNR | `SNR_dB = 20·log10(RMS_voiced / RMS_noise_floor)`; noise floor = 10th percentile of frame RMS, signal = median RMS of voiced frames | REJECT if < 20 dB; FLAG if 20–25 dB (marginal) |
+| Voiced frames | `pitch.count_voiced_frames() / total_frames >= threshold` (0.5 for vowels, 0.3 for sentence) | REJECT below threshold |
+| Formant tracking confidence | inter-frame variance of F1–F3 across the stable mid-portion (see §5) | FLAG if variance exceeds threshold (values suspect) |
+| Device change | device fingerprint differs from user's previous sessions (spec §5.5) | FLAG (cross-device comparisons invalid) |
 
-`QualityReport` records per-check pass/fail + messages. The pipeline returns the report alongside any partial results so callers can surface *why* a recording was rejected.
+**Notes:**
+
+- **Sample rate is a minimum, not a target.** Higher rates (48 kHz, 96 kHz) are accepted and analyzed at native rate. The real constraint is that `maximum_formant` (default 5500 Hz) must stay below half the sampling rate (Nyquist) — comfortably satisfied at 44.1 kHz.
+- **SNR threshold is a starting value.** 20 dB is the commonly cited floor for intelligible speech; below it, formant tracking is unreliable. Validate against real recordings during M1 testing and adjust if needed.
+- **Device change** requires a device fingerprint on upload — the check itself is implemented in M1 (accepting a fingerprint parameter); the fingerprinting mechanism arrives with uploads in M2.
+
+`QualityReport` records per-check result + messages. The pipeline returns the report alongside any partial results so callers can surface *why* a recording was rejected or flagged.
 
 ---
 
@@ -188,10 +202,10 @@ load audio (WAV/FLAC) → quality checks → per-stimulus extraction → trial a
 ```
 
 1. **Load:** `parselmouth.Sound(path)` (FLAC supported natively — spec §11.3).
-2. **Quality checks:** run all checks; if any reject, return `QualityReport(passed=False)` and stop.
+2. **Quality checks:** run all checks; if any REJECT, return `QualityReport(passed=False)` and stop. FLAGs are recorded and analysis proceeds.
 3. **Extraction:** for each stimulus, run its registered extractors with the current params.
 4. **Aggregation:** multiple trials of the same stimulus (e.g., /a/ ×2–3) → **median** per feature (spec §5.3).
-5. **Emit:** `FeatureVector` with features, `EXTRACTOR_VERSION`, params, and quality report.
+5. **Emit:** `FeatureVector` with features, `EXTRACTOR_VERSION`, params, and quality report (including any FLAG caveats).
 
 **Public API:**
 
@@ -217,9 +231,13 @@ Synthetic audio with **known ground-truth values** — deterministic, no privacy
 | HNR | pure tone (high HNR) vs. tone + noise (lower HNR) | ordering + rough values |
 | Spectral centroid | tone at known frequency | centroid ≈ frequency |
 | Jitter/shimmer | synthetic jittered signal | nonzero, plausible range |
-| Quality: silence | near-silent audio | rejected (SNR) |
+| Quality: silence | near-silent audio | rejected (SNR < 20 dB) |
+| Quality: marginal SNR | tone + moderate noise (SNR 20–25 dB) | flagged, analysis proceeds |
 | Quality: clipping | amplitude > 0.99 | rejected (clipping) |
 | Quality: low sample rate | resampled to 22.05 kHz | rejected (sample rate) |
+| Quality: high sample rate | 48 kHz sine | accepted, analyzed at native rate |
+| Quality: formant variance | synthesized vowel with unstable formants | flagged (tracking confidence) |
+| Quality: device change | same audio, different fingerprint param | flagged (device change) |
 | Aggregation | 3 trials with known values | median correct |
 | Provenance | any pipeline run | `extractor_version` and `params` populated |
 
