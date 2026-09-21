@@ -48,8 +48,10 @@ def _formant_mean(
         pitch_floor=75.0,
         pitch_ceiling=600.0,
     )
-    selected = pitch.selected_array
-    voiced_indices = np.where(selected > 0.0)[0]
+    # selected_array is a structured array with a 'frequency' field;
+    # unvoiced frames have frequency 0.0.
+    frequencies = pitch.selected_array["frequency"]
+    voiced_indices = np.where(frequencies > 0.0)[0]
     if voiced_indices.size == 0:
         raise ValueError("No voiced frames found; cannot compute formants")
 

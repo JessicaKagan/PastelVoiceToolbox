@@ -1,8 +1,11 @@
 """Pitch (F0) extractors.
 
 Parselmouth 0.4.7's ``Pitch`` object has no ``get_mean()``/``get_sd()``
-methods, so we compute statistics from ``pitch.to_array()`` (voiced frames
+methods, so we compute statistics from the pitch contour (voiced frames
 only) with numpy (spec §5.4).
+
+``pitch.selected_array`` is a structured numpy array with ``frequency`` and
+``strength`` fields (not plain floats); unvoiced frames have frequency 0.0.
 """
 
 from __future__ import annotations
@@ -27,10 +30,10 @@ def _pitch_values(sound: parselmouth.Sound, params: dict) -> np.ndarray:
         pitch_floor=effective_params["pitch_floor"],
         pitch_ceiling=effective_params["pitch_ceiling"],
     )
-    # to_array returns shape (n_candidates, n_frames); row 0 is the selected
-    # candidate. Unvoiced frames are 0.0.
-    selected = pitch.selected_array
-    voiced = selected[selected > 0.0]
+    # selected_array is a structured array with a 'frequency' field;
+    # unvoiced frames have frequency 0.0.
+    frequencies = pitch.selected_array["frequency"]
+    voiced = frequencies[frequencies > 0.0]
     return voiced
 
 

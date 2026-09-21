@@ -114,6 +114,27 @@ def jittered_tone_wav(tmp_path: Path):
 
 
 @pytest.fixture
+def shimmered_tone_wav(tmp_path: Path):
+    """Write a tone with amplitude modulation; returns a factory."""
+
+    def _make(frequency: float = 200.0, shimmer_ratio: float = 0.05, duration: float = 3.0) -> Path:
+        rng = np.random.default_rng(13)
+        time = np.arange(int(duration * SAMPLE_RATE)) / SAMPLE_RATE
+        # Amplitude varies per period around a base of 0.5.
+        period = 1.0 / frequency
+        n_periods = int(duration / period)
+        amplitudes = 0.5 * (1.0 + rng.normal(0.0, shimmer_ratio, size=n_periods))
+        samples = np.zeros_like(time)
+        for i in range(n_periods):
+            start = int(i * period * SAMPLE_RATE)
+            end = min(int((i + 1) * period * SAMPLE_RATE), len(time))
+            samples[start:end] = amplitudes[i] * np.sin(2 * np.pi * frequency * time[start:end])
+        return _write_wav(samples, tmp_path / "shimmered.wav")
+
+    return _make
+
+
+@pytest.fixture
 def vowel_wav(tmp_path: Path):
     """Write a synthesized vowel with known formants (source-filter model).
 
