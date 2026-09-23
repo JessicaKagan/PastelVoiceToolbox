@@ -281,12 +281,12 @@ Per-session: feature values per stimulus, quality report (PASS/FLAG/REJECT per c
 
 ---
 
-## 12. Open questions (resolve during M2)
+## 12. Decisions (resolved 2026-09-23)
 
-- **Test DB strategy:** Postgres test database vs. SQLite-in-memory for unit tests (JSONB is the constraint).
-- **Directional scoring curve:** exact decay function for distance-to-target (linear vs. Gaussian) — needs a concrete, testable choice.
-- **Trend scoring:** current-vs-baseline delta normalization — what delta maps to score 1.0?
-- **JWT library:** `PyJWT` vs. `python-jose` — pick one.
-- **Password hashing:** `passlib[bcrypt]` vs. `argon2-cffi` directly — pick one (spec says argon2).
-- **Upload size limit:** 25 MB per recording is a starting value.
-- **Session status transitions:** whether `analyze` is idempotent (re-analyze allowed) or one-shot.
+- **Test DB strategy:** single **Postgres test database** for all M2 tests (unit + integration). One test setup, JSONB fidelity, fewer moving parts. Dev Postgres is already in Docker; the test DB is a second database in the same instance.
+- **Directional scoring curve:** **linear decay** — score 1.0 inside the target range, decaying linearly to 0.0 at a configurable `decay_hz` past the range edge. Gaussian noted as a future option if users want smoother falloff.
+- **Trend scoring:** **`full_progress_delta`** — score = `clamp(|current − baseline| / full_progress_delta, 0, 1)`, default 50 Hz for formants. Direction-agnostic in v1 (direction becomes config when directional resonance targets exist).
+- **JWT library:** **`PyJWT`** — actively maintained, simple API. `python-jose`'s extras (JWE/JWK) are unlikely to be needed; OAuth2 login (if ever) would use `authlib`, and refresh tokens are a token-lifecycle concern handled in our code.
+- **Password hashing:** **`argon2-cffi` directly** — actively maintained, spec-compliant argon2. `passlib` is stale (1.7.4, 2020) and adds an unnecessary abstraction layer.
+- **Upload size limit:** **25 MB per recording** — ~2.5× the worst-case 2-minute WAV (~10 MB). **Deferred hardening (M5/M6):** per-user storage quotas, rate limiting on upload/analyze, and worker protection against CPU-saturation DoS. Auth-gating is the current mitigation (uploads require a valid account).
+- **Session status transitions:** **re-analyze allowed, not concurrent** — `failed` → retry; `analyzed` → re-run replaces prior FeatureVectors; `analyzing` → 409 Conflict.
