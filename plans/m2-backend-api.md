@@ -172,6 +172,13 @@ Registry maps `name → GoalType`. v1 seeds:
 - **`any`:** progress if any component moves (e.g., max of component scores).
 - **`custom`:** named function, registered like GoalTypes (no v1 usage).
 
+**MVP composition strategy: `weighted_sum`.** All v1 goals use it:
+
+- **Alex's "feminine voice"** (F0 target + resonance trend): weighted_sum rewards progress on either component while weighting importance (e.g., 0.6 F0 + 0.4 resonance). `all_required` would hide F0 progress when resonance stalls (too strict); `any` would let a user ignore resonance entirely (too loose).
+- **Jack's resonance-only goal** (single component): weighted_sum degenerates to the component score — no special case needed.
+
+`all_required` and `any` are implemented but reserved for future goal types (e.g., Harris's androgyny goal will likely use `all_required`, since androgyny requires F0 AND resonance AND variability to converge together). The goal wizard's default is `weighted_sum` with per-component weights; `all_required`/`any` are selectable via the API but not offered as MVP defaults.
+
 ### 7.4 Progress computation (`goals/progress.py`)
 
 `compute_progress(goal, feature_vectors) -> dict`:
