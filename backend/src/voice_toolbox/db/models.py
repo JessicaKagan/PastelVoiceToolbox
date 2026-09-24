@@ -106,6 +106,7 @@ class Recording(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     session: Mapped[Session] = relationship(back_populates="recordings")
+    stimulus: Mapped[Stimulus] = relationship()
     feature_vector: Mapped["FeatureVector | None"] = relationship(
         back_populates="recording", uselist=False, cascade="all, delete-orphan"
     )
