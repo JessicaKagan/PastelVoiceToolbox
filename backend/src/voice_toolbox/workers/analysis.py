@@ -1,0 +1,179 @@
+"""Analysis worker: the BackgroundTasks target (M2 ticket §9).
+
+Runs AFTER the request response is sent, so it opens its own DB session and
+commits its own writes — a separate unit of work from the request (see the
+backend study notes on BackgroundTasks).
+
+Flow: load recordings → load audio from storage → run M1 analysis per
+recording → store FeatureVectors → compute progress for the user's goals →
+set session status.
+"""
+
+from __future__ import annotations
+
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from voice_toolbox.db.base import SessionLocal
+from voice_toolbox.db.models import FeatureVector, Goal, Recording, Session
+from voice_toolbox.goals.progress import compute_progress
+from voice_toolbox.models import FeatureVector as M1FeatureVector
+from voice_toolbox.models import Stimulus as M1Stimulus
+from voice_toolbox.pipeline import analyze_recording
+from voice_toolbox.stimuli import STIMULUS_SET_V1
+from voice_toolbox.storage import get_storage
+
+
+def _to_m1_stimulus(db_stimulus) -> M1Stimulus:
+    """Reconstruct the M1 Stimulus (with its feature list) from a DB row."""
+    for stimulus in STIMULUS_SET_V1:
+        if (
+            stimulus.version == db_stimulus.version
+            and stimulus.kind == db_stimulus.kind
+            and stimulus.prompt == db_stimulus.prompt_text
+        ):
+            return stimulus
+    raise ValueError(f"No M1 stimulus matches DB stimulus id {db_stimulus.id}")
+
+
+def _aggregate_for_progress(
+    recordings: list[Recording],
+) -> list[M1FeatureVector]:
+    """Median-aggregate per-recording FeatureVectors by stimulus.
+
+    Produces one M1 FeatureVector per stimulus (matching M1's trial
+    aggregation) for the goal layer.
+    """
+    by_stimulus: dict[int, list[M1FeatureVector]] = defaultdict(list)
+    for recording in recordings:
+        if recording.feature_vector is None:
+            continue
+        by_stimulus[recording.stimulus_id].append(
+            M1FeatureVector(
+                stimulus_id=str(recording.stimulus_id),
+                features=recording.feature_vector.features,
+                extractor_version=recording.feature_vector.extractor_version,
+                params=recording.feature_vector.params,
+            )
+        )
+
+    aggregated: list[M1FeatureVector] = []
+    for vectors in by_stimulus.values():
+        feature_ids = {fid for v in vectors for fid in v.features}
+        features: dict[str, float] = {}
+        for feature_id in feature_ids:
+            values = [
+                v.features[feature_id]
+                for v in vectors
+                if feature_id in v.features and not np.isnan(v.features[feature_id])
+            ]
+            if values:
+                features[feature_id] = float(np.median(values))
+        aggregated.append(
+            M1FeatureVector(
+                stimulus_id=vectors[0].stimulus_id,
+                features=features,
+                extractor_version=vectors[0].extractor_version,
+                params=vectors[0].params,
+            )
+        )
+    return aggregated
+
+
+def run_analysis(session_id: int) -> None:
+    """Analyze a session's recordings and store results. Idempotent-ish:
+    re-running replaces prior FeatureVectors (M2 ticket §12).
+    """
+    storage = get_storage()
+    db = SessionLocal()
+    try:
+        session = db.get(Session, session_id)
+        if session is None:
+            return
+
+        session.status = "analyzing"
+        db.commit()
+
+        # Delete any prior feature vectors (re-analysis replaces them).
+        for recording in session.recordings:
+            if recording.feature_vector is not None:
+                db.delete(recording.feature_vector)
+        db.commit()
+
+        temp_paths: list[Path] = []
+        try:
+            for recording in session.recordings:
+                audio_bytes = storage.load(recording.audio_ref)
+                suffix = Path(recording.audio_ref).suffix or ".wav"
+                with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
+                    f.write(audio_bytes)
+                    temp_path = Path(f.name)
+                temp_paths.append(temp_path)
+
+                stimulus = _to_m1_stimulus(recording.stimulus)
+                vector = analyze_recording(str(temp_path), stimulus)
+                recording.quality_flags = {
+                    "passed": vector.quality.passed,
+                    "checks": {k: v.value for k, v in vector.quality.checks.items()},
+                    "flags": vector.quality.flags,
+                }
+                db.add(
+                    FeatureVector(
+                        recording_id=recording.id,
+                        features=vector.features,
+                        extractor_version=vector.extractor_version,
+                        params=vector.params,
+                    )
+                )
+            db.commit()
+        finally:
+            for path in temp_paths:
+                path.unlink(missing_ok=True)
+
+        # Compute progress for the user's goals.
+        aggregated = _aggregate_for_progress(session.recordings)
+        if not aggregated:
+            session.status = "failed"
+            db.commit()
+            return
+
+        goals = db.query(Goal).filter(Goal.user_id == session.user_id).all()
+        for goal in goals:
+            baseline_vectors: list[M1FeatureVector] | None = None
+            if goal.baseline_session_id is not None:
+                baseline_session = db.get(Session, goal.baseline_session_id)
+                if baseline_session is not None:
+                    baseline_vectors = _aggregate_for_progress(
+                        baseline_session.recordings
+                    )
+            # Progress is computed and stored on the goal for the dashboard.
+            goal.composition = {
+                **goal.composition,
+                "last_progress": compute_progress(
+                    goal, aggregated, baseline_vectors
+                ),
+            }
+
+        # First completed session becomes the baseline (spec §6.3).
+        for goal in goals:
+            if goal.baseline_session_id is None:
+                goal.baseline_session_id = session.id
+
+        session.status = "analyzed"
+        db.commit()
+    except Exception:
+        db.rollback()
+        # Mark failed in a fresh transaction (the original may be dirty).
+        db2 = SessionLocal()
+        try:
+            session = db2.get(Session, session_id)
+            if session is not None:
+                session.status = "failed"
+                db2.commit()
+        finally:
+            db2.close()
+    finally:
+        db.close()
