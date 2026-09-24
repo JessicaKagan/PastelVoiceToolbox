@@ -1,0 +1,109 @@
+"""GoalType registry.
+
+Each GoalType declares its progress shape, the features it needs, and a
+``progress_function`` that turns feature vectors into a 0-1 score. New goal
+types are data (a DB row) plus a registry entry here — no schema change
+(spec §4.1, M2 ticket §7.1).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Literal
+
+from voice_toolbox.goals import shapes
+from voice_toolbox.models import FeatureVector
+
+ProgressFunction = Callable[
+    [dict, list[FeatureVector], list[FeatureVector] | None], float
+]
+
+
+@dataclass(frozen=True)
+class GoalType:
+    name: str
+    progress_shape: Literal["directional", "trend", "zone"]
+    required_features: list[str]
+    config_schema: dict
+    progress_function: ProgressFunction
+
+
+def _make_directional(feature_id: str) -> ProgressFunction:
+    def progress_function(
+        config: dict,
+        feature_vectors: list[FeatureVector],
+        baseline_feature_vectors: list[FeatureVector] | None,
+    ) -> float:
+        return shapes.directional(feature_id, config, feature_vectors)
+
+    return progress_function
+
+
+def _make_trend(feature_id: str) -> ProgressFunction:
+    def progress_function(
+        config: dict,
+        feature_vectors: list[FeatureVector],
+        baseline_feature_vectors: list[FeatureVector] | None,
+    ) -> float:
+        return shapes.trend(
+            feature_id, config, feature_vectors, baseline_feature_vectors
+        )
+
+    return progress_function
+
+
+def _make_zone(feature_id: str) -> ProgressFunction:
+    def progress_function(
+        config: dict,
+        feature_vectors: list[FeatureVector],
+        baseline_feature_vectors: list[FeatureVector] | None,
+    ) -> float:
+        return shapes.zone(feature_id, config, feature_vectors)
+
+    return progress_function
+
+
+# v1 goal types. The `zone` shape is implemented but no zone goal type is
+# registered in v1 (M2 ticket §7.1).
+GOAL_TYPES: dict[str, GoalType] = {
+    "f0_target": GoalType(
+        name="f0_target",
+        progress_shape="directional",
+        required_features=["f0_mean_speech"],
+        config_schema={
+            "type": "object",
+            "properties": {
+                "target_f0_range": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 2,
+                    "maxItems": 2,
+                },
+                "decay_hz": {"type": "number", "default": 50.0},
+            },
+            "required": ["target_f0_range"],
+        },
+        progress_function=_make_directional("f0_mean_speech"),
+    ),
+    "resonance_trend": GoalType(
+        name="resonance_trend",
+        progress_shape="trend",
+        required_features=["f1_a", "f2_a", "f3_a"],
+        config_schema={
+            "type": "object",
+            "properties": {"full_progress_delta": {"type": "number", "default": 50.0}},
+        },
+        progress_function=_make_trend("f1_a"),
+    ),
+}
+
+
+def get_goal_type(name: str) -> GoalType:
+    try:
+        return GOAL_TYPES[name]
+    except KeyError:
+        raise KeyError(f"Unknown goal type: {name!r}") from None
+
+
+def get_goal_types() -> dict[str, GoalType]:
+    return dict(GOAL_TYPES)
