@@ -1,0 +1,50 @@
+"""Local filesystem StorageBackend (dev; MinIO arrives in M6).
+
+Files are stored under ``settings.audio_storage_dir``. The audio_ref is a
+relative path within that directory.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from voice_toolbox.config import settings
+from voice_toolbox.storage.base import StorageBackend
+
+
+class LocalStorageBackend(StorageBackend):
+    def __init__(self, base_dir: str | Path | None = None) -> None:
+        self.base_dir = Path(base_dir or settings.audio_storage_dir)
+        self.base_dir.mkdir(parents=True, exist_ok=True)
+
+    def _resolve(self, audio_ref: str) -> Path:
+        # Guard against path traversal: the ref must stay inside base_dir.
+        path = (self.base_dir / audio_ref).resolve()
+        if not path.is_relative_to(self.base_dir.resolve()):
+            raise ValueError(f"Invalid audio_ref: {audio_ref!r}")
+        return path
+
+    def save(self, data: bytes, key: str) -> str:
+        path = self._resolve(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return key
+
+    def load(self, audio_ref: str) -> bytes:
+        return self._resolve(audio_ref).read_bytes()
+
+    def delete(self, audio_ref: str) -> None:
+        path = self._resolve(audio_ref)
+        if path.exists():
+            path.unlink()
+
+
+_storage: LocalStorageBackend | None = None
+
+
+def get_storage() -> LocalStorageBackend:
+    """Return the process-wide storage backend."""
+    global _storage
+    if _storage is None:
+        _storage = LocalStorageBackend()
+    return _storage
