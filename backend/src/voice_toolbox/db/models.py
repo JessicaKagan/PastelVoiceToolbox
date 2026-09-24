@@ -1,0 +1,126 @@
+"""ORM models matching spec §8.3.
+
+JSONB columns hold goal configs and feature vectors so new goal types and
+features are data, not schema (spec §4.1).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from voice_toolbox.db.base import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String, unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    goals: Mapped[list["Goal"]] = relationship(back_populates="user")
+    sessions: Mapped[list["Session"]] = relationship(back_populates="user")
+
+
+class Goal(Base):
+    __tablename__ = "goals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String)
+    composition: Mapped[dict] = mapped_column(JSONB)  # {"strategy": "weighted_sum"}
+    baseline_session_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sessions.id"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User] = relationship(back_populates="goals")
+    components: Mapped[list["GoalComponent"]] = relationship(
+        back_populates="goal", cascade="all, delete-orphan"
+    )
+
+
+class GoalComponent(Base):
+    __tablename__ = "goal_components"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), index=True)
+    goal_type: Mapped[str] = mapped_column(String)  # "f0_target" | "resonance_trend"
+    config: Mapped[dict] = mapped_column(JSONB)  # e.g. {"target_f0_range": [180, 220]}
+    weight: Mapped[float] = mapped_column(Float, default=1.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    goal: Mapped[Goal] = relationship(back_populates="components")
+
+
+class GoalType(Base):
+    __tablename__ = "goal_types"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String, unique=True)
+    progress_shape: Mapped[str] = mapped_column(String)  # directional | trend | zone
+    required_features: Mapped[list] = mapped_column(JSONB)
+    config_schema: Mapped[dict] = mapped_column(JSONB)
+
+
+class Stimulus(Base):
+    __tablename__ = "stimuli"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String)  # vowel | sentence
+    prompt_text: Mapped[str] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Session(Base):
+    __tablename__ = "sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    stimulus_set_version: Mapped[int] = mapped_column(Integer)
+    self_rating: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    status: Mapped[str] = mapped_column(String, default="pending")  # pending|analyzing|analyzed|failed
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User] = relationship(back_populates="sessions")
+    recordings: Mapped[list["Recording"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan"
+    )
+
+
+class Recording(Base):
+    __tablename__ = "recordings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("sessions.id"), index=True)
+    stimulus_id: Mapped[int] = mapped_column(ForeignKey("stimuli.id"))
+    audio_ref: Mapped[str] = mapped_column(String)  # opaque ref into StorageBackend
+    quality_flags: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    session: Mapped[Session] = relationship(back_populates="recordings")
+    feature_vector: Mapped["FeatureVector | None"] = relationship(
+        back_populates="recording", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class FeatureVector(Base):
+    __tablename__ = "feature_vectors"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recording_id: Mapped[int] = mapped_column(
+        ForeignKey("recordings.id"), unique=True, index=True
+    )
+    features: Mapped[dict] = mapped_column(JSONB)  # {feature_id: value}
+    extractor_version: Mapped[str] = mapped_column(String)
+    params: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    recording: Mapped[Recording] = relationship(back_populates="feature_vector")
