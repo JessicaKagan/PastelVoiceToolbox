@@ -1,0 +1,15 @@
+"""Security subpackage: password hashing and JWT auth."""
+
+from voice_toolbox.security.auth import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
+
+__all__ = [
+    "create_access_token",
+    "decode_access_token",
+    "hash_password",
+    "verify_password",
+]
