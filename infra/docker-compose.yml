@@ -1,0 +1,17 @@
+# Dev database for Voice Toolbox (M2).
+# Full stack (API + frontend + MinIO) arrives in M6; this is just Postgres.
+services:
+  db:
+    image: postgres:16
+    container_name: voice-toolbox-db
+    environment:
+      POSTGRES_USER: voice_toolbox
+      POSTGRES_PASSWORD: voice_toolbox_dev
+      POSTGRES_DB: voice_toolbox
+    ports:
+      - "5432:5432"
+    volumes:
+      - voice_toolbox_pgdata:/var/lib/postgresql/data
+
+volumes:
+  voice_toolbox_pgdata:
