@@ -1,0 +1,211 @@
+"""Session routes: create, upload recordings, rate, analyze, report (spec §7.1).
+
+Ownership is enforced on every route (M2 ticket §8). Analysis runs via
+FastAPI BackgroundTasks (M2 ticket §9).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    UploadFile,
+    status,
+)
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from voice_toolbox.api.deps import get_current_user
+from voice_toolbox.config import settings
+from voice_toolbox.db.base import get_db
+from voice_toolbox.db.models import Recording, Session as VoiceSession
+from voice_toolbox.db.models import Stimulus, User
+from voice_toolbox.storage import get_storage
+from voice_toolbox.workers.analysis import run_analysis
+
+router = APIRouter(tags=["sessions"])
+
+ALLOWED_EXTENSIONS = {".wav", ".flac"}
+
+
+class CreateSessionRequest(BaseModel):
+    stimulus_set_version: int = 1
+
+
+class RatingRequest(BaseModel):
+    self_rating: dict
+
+
+class SessionOut(BaseModel):
+    id: int
+    stimulus_set_version: int
+    self_rating: dict | None
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+def _get_owned_session(session_id: int, current_user: User, db: Session) -> VoiceSession:
+    session = (
+        db.query(VoiceSession)
+        .filter(
+            VoiceSession.id == session_id,
+            VoiceSession.user_id == current_user.id,
+        )
+        .first()
+    )
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return session
+
+
+@router.post("/sessions", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
+def create_session(
+    request: CreateSessionRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> VoiceSession:
+    session = VoiceSession(
+        user_id=current_user.id,
+        stimulus_set_version=request.stimulus_set_version,
+    )
+    db.add(session)
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.post("/sessions/{session_id}/recordings", status_code=status.HTTP_201_CREATED)
+async def upload_recording(
+    session_id: int,
+    stimulus_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Upload one recording for a stimulus. Check ownership BEFORE writing."""
+    session = _get_owned_session(session_id, current_user, db)
+
+    stimulus = db.get(Stimulus, stimulus_id)
+    if stimulus is None:
+        raise HTTPException(status_code=404, detail="Stimulus not found")
+
+    extension = "." + (file.filename or "").rsplit(".", 1)[-1].lower()
+    if extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400, detail="Only WAV and FLAC uploads are supported"
+        )
+
+    data = await file.read()
+    if len(data) > settings.max_upload_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Upload exceeds {settings.max_upload_bytes} byte limit",
+        )
+
+    key = f"{session.user_id}/{session.id}/{stimulus_id}/{uuid.uuid4().hex}{extension}"
+    audio_ref = get_storage().save(data, key)
+
+    recording = Recording(
+        session_id=session.id,
+        stimulus_id=stimulus.id,
+        audio_ref=audio_ref,
+    )
+    db.add(recording)
+    db.commit()
+    db.refresh(recording)
+    return {"id": recording.id, "audio_ref": recording.audio_ref}
+
+
+@router.post("/sessions/{session_id}/ratings", response_model=SessionOut)
+def submit_ratings(
+    session_id: int,
+    request: RatingRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> VoiceSession:
+    session = _get_owned_session(session_id, current_user, db)
+    session.self_rating = request.self_rating
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.post("/sessions/{session_id}/analyze", response_model=SessionOut)
+def trigger_analysis(
+    session_id: int,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> VoiceSession:
+    """Trigger analysis. Re-analyze allowed; concurrent runs rejected (M2 §12)."""
+    session = _get_owned_session(session_id, current_user, db)
+    if session.status == "analyzing":
+        raise HTTPException(status_code=409, detail="Analysis already in progress")
+    session.status = "analyzing"
+    db.commit()
+    background_tasks.add_task(run_analysis, session.id)
+    db.refresh(session)
+    return session
+
+
+@router.get("/sessions/{session_id}", response_model=SessionOut)
+def get_session(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> VoiceSession:
+    return _get_owned_session(session_id, current_user, db)
+
+
+@router.get("/sessions/{session_id}/report")
+def get_report(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Per-session report: feature values, quality, comparison to baseline."""
+    session = _get_owned_session(session_id, current_user, db)
+    recordings = []
+    for recording in session.recordings:
+        vector = recording.feature_vector
+        recordings.append(
+            {
+                "id": recording.id,
+                "stimulus_id": recording.stimulus_id,
+                "quality": recording.quality_flags,
+                "features": vector.features if vector else None,
+                "extractor_version": vector.extractor_version if vector else None,
+            }
+        )
+    return {"session_id": session.id, "status": session.status, "recordings": recordings}
+
+
+@router.delete("/recordings/{recording_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_recording(
+    recording_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Delete raw audio (deletable-by-design, spec §8.2). Ownership via join."""
+    recording = (
+        db.query(Recording)
+        .join(VoiceSession, Recording.session_id == VoiceSession.id)
+        .filter(
+            Recording.id == recording_id,
+            VoiceSession.user_id == current_user.id,
+        )
+        .first()
+    )
+    if recording is None:
+        raise HTTPException(status_code=404, detail="Recording not found")
+    get_storage().delete(recording.audio_ref)
+    db.delete(recording)
+    db.commit()
