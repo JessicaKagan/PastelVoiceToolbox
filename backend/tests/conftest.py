@@ -1,26 +1,31 @@
-"""Synthetic audio fixtures with known ground-truth values.
+"""Test fixtures for M1 (synthetic audio) and M2 (database + API client).
 
-All fixtures generate audio deterministically with numpy and write WAV files
-via Parselmouth, so tests can assert exact values.
-
-FACTORY APPROACH
-----------------
-Each fixture returns a *factory function* rather than a single value. This
-lets individual tests parameterize the generated audio (frequency, duration,
-SNR, formant targets, ...) per test case, while keeping the WAV-writing
-boilerplate in one place. Tests that need multiple variants (e.g., an F0
-accuracy matrix at 100/150/250 Hz) call the factory several times with
-different arguments. The alternative — one fixture per variant — would
-explode the fixture count and scatter the generation logic.
+The test database URL is set BEFORE any voice_toolbox import, because
+``config.py`` reads environment variables at import time. M1 tests don't
+touch the database, so pointing them at the test DB is harmless.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
+import os
 
-import numpy as np
-import parselmouth
-import pytest
+# Must be set before any voice_toolbox import (config reads env at import).
+os.environ["VOICE_TOOLBOX_DATABASE_URL"] = (
+    "postgresql+psycopg://voice_toolbox:voice_toolbox_dev@localhost:5432/voice_toolbox_test"
+)
+os.environ["VOICE_TOOLBOX_AUDIO_STORAGE_DIR"] = "./data/test_audio"
+
+from pathlib import Path  # noqa: E402
+from uuid import uuid4  # noqa: E402
+
+import numpy as np  # noqa: E402
+import parselmouth  # noqa: E402
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from voice_toolbox.api.app import app  # noqa: E402
+from voice_toolbox.db.base import Base, SessionLocal, engine  # noqa: E402
+from voice_toolbox.db.seed import seed_reference_data  # noqa: E402
 
 SAMPLE_RATE = 44100
 
@@ -31,18 +36,9 @@ def _write_wav(samples: np.ndarray, path: Path, sample_rate: int = SAMPLE_RATE) 
     return path
 
 
-# Leading/trailing silence added to fixtures so the SNR check has a
-# measurable noise floor, matching the real recording protocol (a moment of
-# silence before/after phonation).
-SILENCE_SECONDS = 0.5
-
-
-def _with_silence(samples: np.ndarray, sample_rate: int, noise_std: float) -> np.ndarray:
-    """Prepend/append noise-only silence around a signal."""
-    rng = np.random.default_rng(1)
-    n_silence = int(SILENCE_SECONDS * sample_rate)
-    silence = rng.normal(0.0, noise_std, size=n_silence)
-    return np.concatenate([silence, samples, silence])
+# ---------------------------------------------------------------------------
+# M1: synthetic audio fixtures
+# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -199,5 +195,88 @@ def vowel_wav(tmp_path: Path):
         # Normalize to a reasonable amplitude.
         voiced = voiced / (np.max(np.abs(voiced)) + 1e-9) * 0.5
         return _write_wav(voiced, tmp_path / f"vowel_f0{f0}_f1{f1}_f2{f2}_f3{f3}.wav")
+
+    return _make
+
+
+# ---------------------------------------------------------------------------
+# M2: database + API client fixtures
+# ---------------------------------------------------------------------------
+
+# Leading/trailing silence added to fixtures so the SNR check has a
+# measurable noise floor, matching the real recording protocol (a moment of
+# silence before/after phonation).
+SILENCE_SECONDS = 0.5
+
+
+def _with_silence(samples: np.ndarray, sample_rate: int, noise_std: float) -> np.ndarray:
+    """Prepend/append noise-only silence around a signal."""
+    rng = np.random.default_rng(1)
+    n_silence = int(SILENCE_SECONDS * sample_rate)
+    silence = rng.normal(0.0, noise_std, size=n_silence)
+    return np.concatenate([silence, samples, silence])
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _setup_database():
+    """Create tables and seed reference data once per test session."""
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        seed_reference_data(db)
+    finally:
+        db.close()
+    yield
+
+
+@pytest.fixture()
+def client():
+    """TestClient with a clean database per test."""
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        seed_reference_data(db)
+    finally:
+        db.close()
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture()
+def auth_headers(client):
+    """Register a user and return Authorization headers."""
+
+    def _make(email: str = "user@example.com", password: str = "password123") -> dict:
+        response = client.post(
+            "/auth/register",
+            json={"email": email, "password": password},
+        )
+        assert response.status_code == 201, response.text
+        token = response.json()["access_token"]
+        return {"Authorization": f"Bearer {token}"}
+
+    return _make
+
+
+@pytest.fixture()
+def registered_user(client):
+    """Register a user and return (headers, email).
+
+    Generates a unique email per call so tests can create multiple distinct
+    users. Teardown is handled by the ``client`` fixture, which resets the
+    database between tests.
+    """
+
+    def _make(email: str | None = None) -> tuple[dict, str]:
+        email = email or f"user-{uuid4().hex}@example.com"
+        response = client.post(
+            "/auth/register",
+            json={"email": email, "password": "password123"},
+        )
+        assert response.status_code == 201, response.text
+        token = response.json()["access_token"]
+        return {"Authorization": f"Bearer {token}"}, email
 
     return _make

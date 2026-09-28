@@ -1,0 +1,102 @@
+"""Tests for session lifecycle: create, upload, rate, analyze, report."""
+
+from __future__ import annotations
+
+from voice_toolbox.db.base import SessionLocal
+from voice_toolbox.db.models import Stimulus
+
+
+def _create_session(client, headers) -> int:
+    response = client.post("/sessions", headers=headers, json={"stimulus_set_version": 1})
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def _first_stimulus_id(kind: str = "vowel") -> int:
+    db = SessionLocal()
+    try:
+        stimulus = db.query(Stimulus).filter(Stimulus.kind == kind).first()
+        assert stimulus is not None, f"No {kind} stimulus seeded"
+        return stimulus.id
+    finally:
+        db.close()
+
+
+def _upload_trial(client, headers, session_id, stimulus_id, path):
+    with open(path, "rb") as f:
+        return client.post(
+            f"/sessions/{session_id}/recordings?stimulus_id={stimulus_id}",
+            headers=headers,
+            files={"file": ("trial.wav", f, "audio/wav")},
+        )
+
+
+class TestSessionLifecycle:
+    def test_create_session(self, client, auth_headers):
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        response = client.get(f"/sessions/{session_id}", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["status"] == "pending"
+
+    def test_submit_ratings(self, client, auth_headers):
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        response = client.post(
+            f"/sessions/{session_id}/ratings",
+            headers=headers,
+            json={"self_rating": {"comfort": 4, "satisfaction": 3}},
+        )
+        assert response.status_code == 200
+        assert response.json()["self_rating"]["comfort"] == 4
+
+
+class TestUpload:
+    def test_upload_recording(self, client, auth_headers, sine_wav):
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        response = _upload_trial(client, headers, session_id, _first_stimulus_id(), sine_wav(200.0))
+        assert response.status_code == 201
+        assert "audio_ref" in response.json()
+
+    def test_upload_rejects_bad_extension(self, client, auth_headers, sine_wav):
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        with open(sine_wav(200.0), "rb") as f:
+            response = client.post(
+                f"/sessions/{session_id}/recordings?stimulus_id={_first_stimulus_id()}",
+                headers=headers,
+                files={"file": ("trial.txt", f, "text/plain")},
+            )
+        assert response.status_code == 400
+
+
+class TestAnalysis:
+    def test_analyze_flow(self, client, auth_headers, sine_wav):
+        """End-to-end: upload → analyze → poll → analyzed."""
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        _upload_trial(client, headers, session_id, _first_stimulus_id(), sine_wav(200.0))
+
+        response = client.post(f"/sessions/{session_id}/analyze", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["status"] == "analyzing"
+
+        # BackgroundTasks run synchronously in TestClient, so it should be done.
+        final = client.get(f"/sessions/{session_id}", headers=headers)
+        assert final.json()["status"] == "analyzed"
+
+
+class TestReport:
+    def test_report_contains_features(self, client, auth_headers, sine_wav):
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        _upload_trial(client, headers, session_id, _first_stimulus_id(), sine_wav(200.0))
+        client.post(f"/sessions/{session_id}/analyze", headers=headers)
+
+        report = client.get(f"/sessions/{session_id}/report", headers=headers)
+        assert report.status_code == 200
+        assert report.json()["status"] == "analyzed"
+        assert len(report.json()["recordings"]) == 1
+        features = report.json()["recordings"][0]["features"]
+        assert "f0_mean_sustained" in features

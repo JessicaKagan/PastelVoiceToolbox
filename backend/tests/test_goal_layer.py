@@ -1,0 +1,84 @@
+"""Unit tests for the goal layer: shapes and composition (M2 ticket §7)."""
+
+from __future__ import annotations
+
+import pytest
+
+from voice_toolbox.goals.composition import all_required, any_component, weighted_sum
+from voice_toolbox.goals.shapes import directional, trend, zone
+from voice_toolbox.models import FeatureVector
+
+
+def _vector(features: dict) -> FeatureVector:
+    return FeatureVector(
+        stimulus_id="s",
+        features=features,
+        extractor_version="test",
+        params={},
+    )
+
+
+class TestDirectional:
+    """Directional shape: score 1.0 inside range, linear decay outside."""
+
+    config = {"target_f0_range": [180, 220], "decay_hz": 50.0}
+
+    def test_inside_range_scores_one(self):
+        assert directional("f0", self.config, [_vector({"f0": 200.0})]) == 1.0
+
+    def test_at_edge_scores_one(self):
+        assert directional("f0", self.config, [_vector({"f0": 180.0})]) == 1.0
+
+    def test_linear_decay(self):
+        # 25 Hz past the edge (245) → 1 - 25/50 = 0.5
+        assert directional("f0", self.config, [_vector({"f0": 245.0})]) == pytest.approx(0.5)
+
+    def test_beyond_decay_scores_zero(self):
+        assert directional("f0", self.config, [_vector({"f0": 300.0})]) == 0.0
+
+
+class TestTrend:
+    """Trend shape: magnitude of change from baseline, normalized."""
+
+    config = {"full_progress_delta": 50.0}
+
+    def test_without_baseline_scores_zero(self):
+        assert trend("f1", self.config, [_vector({"f1": 700.0})], None) == 0.0
+
+    def test_full_delta_scores_one(self):
+        current = [_vector({"f1": 750.0})]
+        baseline = [_vector({"f1": 700.0})]
+        assert trend("f1", self.config, current, baseline) == 1.0
+
+    def test_half_delta_scores_half(self):
+        current = [_vector({"f1": 725.0})]
+        baseline = [_vector({"f1": 700.0})]
+        assert trend("f1", self.config, current, baseline) == pytest.approx(0.5)
+
+
+class TestZone:
+    """Zone shape: proximity to a perceptual middle (capability, no v1 type)."""
+
+    config = {"target_zone": [180, 220], "decay_hz": 50.0}
+
+    def test_inside_scores_one(self):
+        assert zone("f0", self.config, [_vector({"f0": 200.0})]) == 1.0
+
+    def test_outside_decays(self):
+        assert zone("f0", self.config, [_vector({"f0": 245.0})]) == pytest.approx(0.5)
+
+
+class TestComposition:
+    """Composition strategies: weighted_sum, all_required, any."""
+
+    def test_weighted_sum(self):
+        assert weighted_sum([0.8, 0.5], [0.6, 0.4]) == pytest.approx(0.68)
+
+    def test_weighted_sum_single_component(self):
+        assert weighted_sum([0.7], [1.0]) == pytest.approx(0.7)
+
+    def test_all_required_takes_min(self):
+        assert all_required([0.8, 0.5], [0.6, 0.4]) == pytest.approx(0.5)
+
+    def test_any_takes_max(self):
+        assert any_component([0.8, 0.5], [0.6, 0.4]) == pytest.approx(0.8)
