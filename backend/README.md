@@ -21,6 +21,14 @@ pip install -e "backend/[dev]"
 > **Note:** the Parselmouth package on PyPI is named **`praat-parselmouth`** —
 > the plain `parselmouth` name is an unrelated Google Ads library.
 
+> **Windows note (Smart App Control):** the Postgres driver (`psycopg[binary]`)
+> bundles a native `libpq` DLL. On Windows, Smart App Control / WDAC may
+> block this DLL, causing `ImportError: no pq wrapper available` when
+> importing the database layer. If you hit this, allow the DLL or disable
+> Smart App Control for development (Windows Security → App & browser
+> control → Smart App Control settings). This is Windows-specific; macOS and
+> Linux are unaffected.
+
 ## Run tests
 
 ```bash

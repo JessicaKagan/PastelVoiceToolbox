@@ -281,6 +281,19 @@ Per-session: feature values per stimulus, quality report (PASS/FLAG/REJECT per c
 
 ---
 
+## 11.5 Windows Smart App Control note (resolved 2026-09-28)
+
+The Postgres driver (`psycopg[binary]`) bundles a native `libpq` DLL. On
+Windows, Smart App Control / WDAC may block this DLL, causing
+`ImportError: no pq wrapper available` when importing the database layer.
+This is a **platform-specific setup requirement, not a code issue** — we do
+not assume Windows-only development. Windows developers may need to allow
+the DLL or disable Smart App Control for development (Windows Security →
+App & browser control → Smart App Control settings). Documented in
+`backend/README.md`. macOS and Linux are unaffected.
+
+---
+
 ## 12. Decisions (resolved 2026-09-23)
 
 - **Test DB strategy:** single **Postgres test database** for all M2 tests (unit + integration). One test setup, JSONB fidelity, fewer moving parts. Dev Postgres is already in Docker; the test DB is a second database in the same instance.
