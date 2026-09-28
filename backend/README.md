@@ -42,6 +42,8 @@ perturbation), so assertions are exact and deterministic.
 
 ## Usage
 
+### Analysis core (M1)
+
 ```python
 from voice_toolbox import analyze_recording, analyze_session
 from voice_toolbox.stimuli import get_stimulus
@@ -59,6 +61,31 @@ vectors = analyze_session([
     ("sentence.wav", get_stimulus("sentence_v1")),
 ])
 ```
+
+### API (M2)
+
+Requires the Postgres container running (`docker compose -f infra/docker-compose.yml up -d`).
+
+```bash
+# from the repository root
+uvicorn voice_toolbox.api.app:app --reload
+```
+
+The API is documented interactively at `http://localhost:8000/docs` (OpenAPI).
+
+**Typical flow:**
+
+1. `POST /auth/register` → JWT
+2. `POST /goals` with components (e.g., `f0_target` + `resonance_trend`)
+3. `POST /sessions` → session id
+4. `POST /sessions/{id}/recordings?stimulus_id={sid}` (multipart audio upload)
+5. `POST /sessions/{id}/ratings` (optional self-rating)
+6. `POST /sessions/{id}/analyze` → async analysis
+7. `GET /sessions/{id}` → poll until `status == "analyzed"`
+8. `GET /sessions/{id}/report` → per-session features
+9. `GET /dashboard` → composite progress
+
+All routes except register/login require `Authorization: Bearer <jwt>`.
 
 ## Package layout
 
