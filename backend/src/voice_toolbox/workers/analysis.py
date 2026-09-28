@@ -1,8 +1,8 @@
 """Analysis worker: the BackgroundTasks target (M2 ticket §9).
 
 Runs AFTER the request response is sent, so it opens its own DB session and
-commits its own writes — a separate unit of work from the request (see the
-backend study notes on BackgroundTasks).
+commits its own writes — a separate unit of work from the request. The
+request's session is already closed by the time this runs.
 
 Flow: load recordings → load audio from storage → run M1 analysis per
 recording → store FeatureVectors → compute progress for the user's goals →
@@ -120,13 +120,13 @@ def run_analysis(session_id: int) -> None:
                     "checks": {k: v.value for k, v in vector.quality.checks.items()},
                     "flags": vector.quality.flags,
                 }
-                db.add(
-                    FeatureVector(
-                        recording_id=recording.id,
-                        features=vector.features,
-                        extractor_version=vector.extractor_version,
-                        params=vector.params,
-                    )
+                # Assign via the relationship so the in-memory recording sees
+                # its feature vector immediately (needed by _aggregate_for_progress
+                # after commit, since expire_on_commit is False).
+                recording.feature_vector = FeatureVector(
+                    features=vector.features,
+                    extractor_version=vector.extractor_version,
+                    params=vector.params,
                 )
             db.commit()
         finally:

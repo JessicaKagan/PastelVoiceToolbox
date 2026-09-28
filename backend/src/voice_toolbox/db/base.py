@@ -6,7 +6,7 @@ Each request gets its own short-lived session (a unit of work), opened and
 closed by the ``get_db`` generator dependency. A shared session would leak
 state across requests (stale reads, cross-user data, mis-timed commits).
 The underlying connection comes from the engine's pool, which is shared
-safely. See the M2 ticket §5 and the backend study notes.
+safely.
 """
 
 from __future__ import annotations

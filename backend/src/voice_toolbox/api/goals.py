@@ -62,7 +62,12 @@ def _get_owned_goal(goal_id: int, current_user: User, db: Session) -> Goal:
 
 def _validate_component(component: ComponentInput) -> None:
     """Reject unknown goal types before touching the DB."""
-    get_goal_type(component.goal_type)  # raises KeyError if unknown
+    try:
+        get_goal_type(component.goal_type)
+    except KeyError:
+        raise HTTPException(
+            status_code=400, detail=f"Unknown goal type: {component.goal_type!r}"
+        ) from None
 
 
 @router.get("", response_model=list[GoalOut])

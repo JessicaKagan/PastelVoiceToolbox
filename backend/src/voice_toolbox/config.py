@@ -17,8 +17,9 @@ class Settings(BaseSettings):
         "postgresql+psycopg://voice_toolbox:voice_toolbox_dev@localhost:5432/voice_toolbox"
     )
 
-    # Auth
-    jwt_secret: str = "dev-secret-change-me"
+    # Auth. Dev secret is 32+ bytes to satisfy PyJWT's minimum key length
+    # warning (RFC 7518); override in production.
+    jwt_secret: str = "dev-secret-change-me-0123456789abcdef"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15
 
