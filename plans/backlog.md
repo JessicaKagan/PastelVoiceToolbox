@@ -1,0 +1,84 @@
+# Voice Toolbox — Future Backlog (Post-M6 Triage)
+
+**Purpose:** Track features and decisions deferred during M1–M3 spec work. Items here are **not committed** to any milestone — they're candidates for future triage. When a milestone is specced, review this list for items that should be pulled in.
+
+**How to use:** each item notes where it was originally raised (source) and any suggested milestone/trigger. Triage = decide whether an item moves into a milestone ticket, stays deferred, or is dropped.
+
+---
+
+## Product features
+
+| Item | Notes | Source |
+|---|---|---|
+| **Real-time feedback** | Live pitch/resonance meter during practice. Major goal for later versions. Requires low-latency audio streaming, continuous feature extraction, careful UX. Treat as a separate feature from offline analysis. | spec §12 |
+| **Mobile clients** | Thin clients of the same API; Parselmouth cannot run natively on iOS/Android. | spec §12 |
+| **Additional goal types** | Singers (formant tuning, singer's formant ~3 kHz, vibrato), public speaking (projection, stability), accent modification, vocal health. Each is a GoalType plugin. | spec §12 |
+| **Full reading passage** | For measuring vocal endurance over longer connected speech. Goal-type extension. | spec §5.2, §12 |
+| **Coach/clinical view** | Shareable reports for coaches. | spec §12 |
+| **Guided exercise content / coaching curriculum** | Measurement and tracking only in v1; curriculum is a later product direction. | spec §2.2 |
+| **Volume/pitch-variation goal components** | Stereotypically masculine = volume emphasis; feminine = pitch variation. Feature Catalog already supports the inputs (intensity mean/SD, F0 SD). | spec §6.1 |
+| **Zone goal type (androgyny) exposed in wizard** | The `zone` shape is implemented; no v1 goal type uses it. Harris's androgyny goal will likely use `all_required` composition. | M2 §2.2, §7.3 |
+| **Guest mode without account** | Spec §3.2: guest can try without an account; account required to save baseline/progress. Deferred: build account framework first. | spec §3.2, M2 §2.2 |
+| **Direct goal editing / goal management screen** | Wizard is the M3 creation path; direct component editing (weights/configs) is a frontend-only addition alongside the dashboard. | M3 §8 |
+| **Goal-alignment self-rating anchors** | Likert anchors tied to "how close am I to my target" — for users later in the process with a clearer sense of their target. | M3 §12 |
+
+---
+
+## Measurement / analysis
+
+| Item | Notes | Source |
+|---|---|---|
+| **F0 reference ranges (published)** | Wizard uses a 180–220 Hz placeholder; needs published references for clinically valid suggestions. Revisit in a later milestone. | spec §14, M3 §12 |
+| **Self-rating scale design (validated instrument)** | v1 uses a simple Likert 1–7; a validated instrument is a later decision. | spec §14, M2 §3 |
+| **Formant ceiling per user group** | `maximum_formant` default 5500 Hz; transmasculine users may need ~5000 Hz for reliable F3. Override mechanism exists. | M1 §10 |
+| **Pitch floor per user group** | 75 Hz default may miss very low voices; consider 50 Hz for transmasculine users. Override mechanism exists. | M1 §10 |
+| **/i/ required or optional** | M1 implements it; the session-flow question (required vs. optional) is unresolved. | M1 §10, spec §14 |
+| **Directional resonance targets** | Trend scoring is direction-agnostic in v1; direction becomes config when directional resonance targets exist. | M2 §12 |
+| **Gaussian decay option** | Directional scoring uses linear decay; Gaussian noted as a future option if users want smoother falloff. | M2 §12 |
+
+---
+
+## Auth / security
+
+| Item | Notes | Source |
+|---|---|---|
+| **httpOnly cookie auth** | JWT in localStorage for v1; httpOnly cookie is the hardening path (XSS-resistant, needs CSRF handling). | M3 §3, §12 |
+| **Refresh tokens** | v1 has short-lived access tokens with no refresh (client re-logs-in). Refresh tokens are a token-lifecycle concern in our code. | M2 §6 |
+| **OAuth2 login** | "Log in with Google" etc. Would use `authlib`, not PyJWT. | M2 §12 |
+| **Per-user storage quotas** | Max sessions / max total bytes. Deferred hardening. | M2 §12 |
+| **Rate limiting on upload/analyze** | Prevent authenticated abuse. Deferred hardening. | M2 §12 |
+| **Worker protection (CPU-saturation DoS)** | A flood of analyze calls saturates the CPU-bound worker. The more realistic DoS vector than upload volume. | M2 §12 |
+| **Undo-friendly deletion (grace period)** | 10–15 min undo window for raw-audio deletion. Designed-in, not built. | spec §8.2 |
+| **Versioned consent table** | v1 uses a `consent_accepted_at` timestamp; a versioned consent table is the upgrade when the consent text changes. | M3 §12 |
+
+---
+
+## Infrastructure
+
+| Item | Notes | Source |
+|---|---|---|
+| **MinIO object storage** | S3-compatible storage behind the `StorageBackend` interface (local filesystem in M2). | M2 §3, §9.2 |
+| **Celery/RQ worker queue** | BackgroundTasks in v1; the queue interface is the seam for a real queue. | spec §11.2 |
+| **WebSockets status push** | Polling in v1; WebSocket endpoint for instant status pushes is a contained change behind the status-check seam. | spec §7.2 |
+| **Presigned-URL direct-to-storage uploads** | Scale path for large uploads; not built in v1. | spec §11.3 |
+| **Full Docker Compose stack** | M6: API + Postgres + frontend + MinIO. | spec §13 |
+
+---
+
+## Frontend
+
+| Item | Notes | Source |
+|---|---|---|
+| **Charts (Recharts)** | M4 report + dashboard: F0 gauge, resonance trends, dual-track overlay. Declarative, React-native. | M3 §5.5 |
+| **Zustand** | Upgrade if the M4 dashboard outgrows React context. | M3 §5.5 |
+| **TanStack Query** | Adopted in M3 for server state; listed here only as a reminder that it's now a committed dependency. | M3 §5.5 |
+
+---
+
+## Triage notes
+
+- **M4 candidates:** charts (Recharts), direct goal editing, directional resonance targets (if the dashboard needs them).
+- **M5 candidates:** httpOnly cookie auth, per-user quotas, rate limiting, worker protection, undo-friendly deletion, versioned consent table, raw-audio opt-in UX.
+- **M6 candidates:** MinIO, full Docker Compose stack, Celery/RQ (if scale demands).
+- **Post-M6 / product direction:** real-time feedback, mobile clients, additional goal types, coach/clinical view, guided exercises, guest mode.
+- **Research-gated:** F0 reference ranges, validated self-rating instrument, formant ceiling / pitch floor per user group, /i/ decision.
