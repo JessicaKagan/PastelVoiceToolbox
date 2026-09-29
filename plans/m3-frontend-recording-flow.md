@@ -219,11 +219,11 @@ frontend/
 
 ---
 
-## 12. Open questions (resolve during M3)
+## 12. Decisions (resolved 2026-09-29)
 
-- **F0 reference ranges:** placeholder values for the wizard's suggested ranges (spec §14 — published references needed).
-- **Mic permission UX:** exact copy for the permission request and the denial path.
-- **Trial count defaults:** /a/ ×2 or ×3? (spec says ×2–3; pick a default).
-- **Self-rating scale labels:** Likert 1–7 with what anchors ("very uncomfortable" ↔ "very comfortable")?
-- **WAV encoder library:** hand-rolled ~40-line encoder vs. a small dependency — pick one.
-- **Consent acceptance storage:** where to record that the user accepted the consent text (a flag on the user row? a separate table?).
+- **F0 reference ranges:** **180–220 Hz placeholder** for the "raise pitch" direction, clearly labeled as adjustable and not clinically validated. **Revisit in a later milestone** when spec §14 published references are resolved.
+- **Privacy UX — layered approach:** onboarding shows a **high-level privacy summary** ("here's what happens with your voice data"); each specific consent appears **contextually when relevant** — mic permission before recording, feature-storage explanation at analysis, raw-audio opt-in at session time (M5). This is the standard layered-notice pattern; it avoids onboarding overload while ensuring no surprise later.
+- **Trial count defaults:** **×3 /a/ trials always** — median of 3 is more robust than 2, and protocol consistency across sessions matters more than the small friction of one extra trial.
+- **Self-rating scale labels:** Likert 1–7 with **comfort anchors** (1 = "very uncomfortable" ↔ 7 = "very comfortable"), matching the felt "how does your voice feel today?" question. **Goal-alignment anchors noted as a potential expansion** for later versions when users have a clearer sense of their target.
+- **WAV encoder library:** **hand-rolled ~40-line encoder** — zero deps, fully understood, trivially testable (verify RIFF header + sample bytes). A dependency is a maintenance surface for something simple.
+- **Consent acceptance storage:** a **nullable `consent_accepted_at` timestamp on the `users` row** — sufficient for v1 (single static consent text). A **versioned consent table is the M5 upgrade** when the consent text changes (alongside the raw-audio opt-in).
