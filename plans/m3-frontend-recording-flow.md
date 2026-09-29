@@ -87,16 +87,17 @@ frontend/
 ├── src/
 │   ├── main.tsx            # app entry, router
 │   ├── api/
-│   │   ├── client.ts       # fetch wrapper: base URL, JWT header, error handling
-│   │   ├── auth.ts         # register/login calls
-│   │   ├── goals.ts        # goal CRUD calls
-│   │   └── sessions.ts     # session + upload + analyze calls
+│   │   ├── client.ts       # TanStack Query client: base URL, JWT header, error handling
+│   │   ├── auth.ts         # register/login mutations
+│   │   ├── goals.ts        # goal queries/mutations
+│   │   └── sessions.ts     # session + upload + analyze mutations
 │   ├── audio/
 │   │   ├── capture.ts      # Web Audio API capture (AudioContext)
 │   │   └── wav.ts          # PCM → WAV encoder
 │   ├── auth/
 │   │   ├── token.ts        # localStorage get/set/clear
-│   │   └── LoginScreen.tsx
+│   │   ├── AuthContext.tsx # React context: token, current user
+│   │   ├── LoginScreen.tsx
 │   │   └── RegisterScreen.tsx
 │   ├── onboarding/
 │   │   ├── ConsentScreen.tsx
@@ -104,11 +105,25 @@ frontend/
 │   ├── session/
 │   │   ├── SessionFlow.tsx # guided recording sequence
 │   │   └── SelfRating.tsx  # Likert 1–7
-│   └── components/         # shared UI (buttons, progress, etc.)
+│   └── components/         # shadcn/ui components + custom (buttons, cards, forms)
 └── tests/                  # Vitest unit tests
 ```
 
-**Dependencies:** `react`, `react-dom`, `react-router-dom`. Dev: `vite`, `typescript`, `vitest`, `@testing-library/react`.
+**Dependencies:** `react`, `react-dom`, `react-router-dom`, `@tanstack/react-query`, `react-hook-form`, `zod`, `shadcn/ui` (Tailwind + Radix primitives). Dev: `vite`, `typescript`, `vitest`, `@testing-library/react`, `eslint`, `prettier`.
+
+---
+
+## 5.5 Frontend tech stack (decided 2026-09-29)
+
+| Concern | Choice | Notes |
+|---|---|---|
+| Styling / components | **shadcn/ui** (Tailwind + Radix primitives) | Accessible primitives, fast to start, not opinionated about the overall look |
+| Forms | **React Hook Form** | The React standard; integrates with shadcn/ui form primitives |
+| Validation | **Zod** | TS-first schemas; the same schema validates API responses |
+| HTTP / server state | **TanStack Query** | Adopted early for consistency; queries/mutations from the start |
+| Client state | **React context + hooks** | Small client state (token, session, wizard step); Zustand noted as the M4 upgrade if the dashboard outgrows it |
+| Linting / formatting | **ESLint + Prettier** | Standard TS/React configs; run in CI and on save |
+| Charts (M4 note) | **Recharts** | Declarative, React-native; fits the F0 gauge + resonance trends; confirmed in the M4 ticket |
 
 ---
 
