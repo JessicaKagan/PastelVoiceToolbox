@@ -12,7 +12,7 @@ from voice_toolbox.db.models import Stimulus
 
 def _create_goal(client, headers):
     response = client.post(
-        "/goals",
+        "/api/goals",
         headers=headers,
         json={
             "name": "my goal",
@@ -41,8 +41,8 @@ class TestGoalOwnership:
         harris_headers, _ = registered_user()
         goal_id = _create_goal(client, alex_headers)
 
-        assert client.get("/goals", headers=harris_headers).json() == []
-        assert client.get(f"/goals/{goal_id}", headers=harris_headers).status_code == 404
+        assert client.get("/api/goals", headers=harris_headers).json() == []
+        assert client.get(f"/api/goals/{goal_id}", headers=harris_headers).status_code == 404
 
 
 class TestSessionOwnership:
@@ -51,10 +51,10 @@ class TestSessionOwnership:
         harris_headers, _ = registered_user()
 
         session_id = client.post(
-            "/sessions", headers=alex_headers, json={"stimulus_set_version": 1}
+            "/api/sessions", headers=alex_headers, json={"stimulus_set_version": 1}
         ).json()["id"]
 
-        assert client.get(f"/sessions/{session_id}", headers=harris_headers).status_code == 404
+        assert client.get(f"/api/sessions/{session_id}", headers=harris_headers).status_code == 404
 
 
 class TestRecordingOwnership:
@@ -63,18 +63,18 @@ class TestRecordingOwnership:
         harris_headers, _ = registered_user()
 
         session_id = client.post(
-            "/sessions", headers=alex_headers, json={"stimulus_set_version": 1}
+            "/api/sessions", headers=alex_headers, json={"stimulus_set_version": 1}
         ).json()["id"]
         stimulus_id = _first_vowel_stimulus_id()
 
         with open(sine_wav(200.0), "rb") as f:
             upload = client.post(
-                f"/sessions/{session_id}/recordings?stimulus_id={stimulus_id}",
+                f"/api/sessions/{session_id}/recordings?stimulus_id={stimulus_id}",
                 headers=alex_headers,
                 files={"file": ("trial.wav", f, "audio/wav")},
             )
         recording_id = upload.json()["id"]
 
         # Harris cannot delete Alex's recording; Alex can.
-        assert client.delete(f"/recordings/{recording_id}", headers=harris_headers).status_code == 404
-        assert client.delete(f"/recordings/{recording_id}", headers=alex_headers).status_code == 204
+        assert client.delete(f"/api/recordings/{recording_id}", headers=harris_headers).status_code == 404
+        assert client.delete(f"/api/recordings/{recording_id}", headers=alex_headers).status_code == 204

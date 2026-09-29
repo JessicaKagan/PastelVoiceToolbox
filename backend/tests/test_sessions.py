@@ -7,7 +7,7 @@ from voice_toolbox.db.models import Stimulus
 
 
 def _create_session(client, headers) -> int:
-    response = client.post("/sessions", headers=headers, json={"stimulus_set_version": 1})
+    response = client.post("/api/sessions", headers=headers, json={"stimulus_set_version": 1})
     assert response.status_code == 201
     return response.json()["id"]
 
@@ -25,7 +25,7 @@ def _first_stimulus_id(kind: str = "vowel") -> int:
 def _upload_trial(client, headers, session_id, stimulus_id, path):
     with open(path, "rb") as f:
         return client.post(
-            f"/sessions/{session_id}/recordings?stimulus_id={stimulus_id}",
+            f"/api/sessions/{session_id}/recordings?stimulus_id={stimulus_id}",
             headers=headers,
             files={"file": ("trial.wav", f, "audio/wav")},
         )
@@ -35,7 +35,7 @@ class TestSessionLifecycle:
     def test_create_session(self, client, auth_headers):
         headers = auth_headers()
         session_id = _create_session(client, headers)
-        response = client.get(f"/sessions/{session_id}", headers=headers)
+        response = client.get(f"/api/sessions/{session_id}", headers=headers)
         assert response.status_code == 200
         assert response.json()["status"] == "pending"
 
@@ -43,7 +43,7 @@ class TestSessionLifecycle:
         headers = auth_headers()
         session_id = _create_session(client, headers)
         response = client.post(
-            f"/sessions/{session_id}/ratings",
+            f"/api/sessions/{session_id}/ratings",
             headers=headers,
             json={"self_rating": {"comfort": 4, "satisfaction": 3}},
         )
@@ -59,12 +59,26 @@ class TestUpload:
         assert response.status_code == 201
         assert "audio_ref" in response.json()
 
+    def test_upload_transcodes_wav_to_flac(self, client, auth_headers, sine_wav):
+        """A WAV upload is stored as FLAC (M3 decision, spec §11.3)."""
+        from voice_toolbox.storage import get_storage
+
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        response = _upload_trial(client, headers, session_id, _first_stimulus_id(), sine_wav(200.0))
+        assert response.status_code == 201
+
+        audio_ref = response.json()["audio_ref"]
+        assert audio_ref.endswith(".flac")
+        stored = get_storage().load(audio_ref)
+        assert stored[:4] == b"fLaC"  # FLAC magic bytes
+
     def test_upload_rejects_bad_extension(self, client, auth_headers, sine_wav):
         headers = auth_headers()
         session_id = _create_session(client, headers)
         with open(sine_wav(200.0), "rb") as f:
             response = client.post(
-                f"/sessions/{session_id}/recordings?stimulus_id={_first_stimulus_id()}",
+                f"/api/sessions/{session_id}/recordings?stimulus_id={_first_stimulus_id()}",
                 headers=headers,
                 files={"file": ("trial.txt", f, "text/plain")},
             )
@@ -78,12 +92,12 @@ class TestAnalysis:
         session_id = _create_session(client, headers)
         _upload_trial(client, headers, session_id, _first_stimulus_id(), sine_wav(200.0))
 
-        response = client.post(f"/sessions/{session_id}/analyze", headers=headers)
+        response = client.post(f"/api/sessions/{session_id}/analyze", headers=headers)
         assert response.status_code == 200
         assert response.json()["status"] == "analyzing"
 
         # BackgroundTasks run synchronously in TestClient, so it should be done.
-        final = client.get(f"/sessions/{session_id}", headers=headers)
+        final = client.get(f"/api/sessions/{session_id}", headers=headers)
         assert final.json()["status"] == "analyzed"
 
 
@@ -92,9 +106,9 @@ class TestReport:
         headers = auth_headers()
         session_id = _create_session(client, headers)
         _upload_trial(client, headers, session_id, _first_stimulus_id(), sine_wav(200.0))
-        client.post(f"/sessions/{session_id}/analyze", headers=headers)
+        client.post(f"/api/sessions/{session_id}/analyze", headers=headers)
 
-        report = client.get(f"/sessions/{session_id}/report", headers=headers)
+        report = client.get(f"/api/sessions/{session_id}/report", headers=headers)
         assert report.status_code == 200
         assert report.json()["status"] == "analyzed"
         assert len(report.json()["recordings"]) == 1

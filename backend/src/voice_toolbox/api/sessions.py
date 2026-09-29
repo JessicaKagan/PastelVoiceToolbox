@@ -6,8 +6,10 @@ FastAPI BackgroundTasks (M2 ticket §9).
 
 from __future__ import annotations
 
+import tempfile
 import uuid
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import (
     APIRouter,
@@ -32,6 +34,27 @@ from voice_toolbox.workers.analysis import run_analysis
 router = APIRouter(tags=["sessions"])
 
 ALLOWED_EXTENSIONS = {".wav", ".flac"}
+
+
+def _transcode_to_flac(data: bytes) -> bytes:
+    """Transcode WAV bytes to FLAC bytes using Parselmouth.
+
+    The browser uploads WAV (trivial to encode); the backend stores FLAC
+    (lossless, ~half the size) per spec §11.3 (M3 decision).
+    """
+    import parselmouth
+
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as wav_file:
+        wav_file.write(data)
+        wav_path = Path(wav_file.name)
+    flac_path = wav_path.with_suffix(".flac")
+    try:
+        sound = parselmouth.Sound(str(wav_path))
+        sound.save(str(flac_path), parselmouth.SoundFileFormat.FLAC)
+        return flac_path.read_bytes()
+    finally:
+        wav_path.unlink(missing_ok=True)
+        flac_path.unlink(missing_ok=True)
 
 
 class CreateSessionRequest(BaseModel):
@@ -109,6 +132,12 @@ async def upload_recording(
             status_code=413,
             detail=f"Upload exceeds {settings.max_upload_bytes} byte limit",
         )
+
+    # Transcode WAV → FLAC for storage (M3 decision). FLAC uploads are
+    # stored as-is.
+    if extension == ".wav":
+        data = _transcode_to_flac(data)
+        extension = ".flac"
 
     key = f"{session.user_id}/{session.id}/{stimulus_id}/{uuid.uuid4().hex}{extension}"
     audio_ref = get_storage().save(data, key)

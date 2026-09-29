@@ -250,7 +250,7 @@ def auth_headers(client):
 
     def _make(email: str = "user@example.com", password: str = "password123") -> dict:
         response = client.post(
-            "/auth/register",
+            "/api/auth/register",
             json={"email": email, "password": password},
         )
         assert response.status_code == 201, response.text
@@ -272,7 +272,7 @@ def registered_user(client):
     def _make(email: str | None = None) -> tuple[dict, str]:
         email = email or f"user-{uuid4().hex}@example.com"
         response = client.post(
-            "/auth/register",
+            "/api/auth/register",
             json={"email": email, "password": "password123"},
         )
         assert response.status_code == 201, response.text

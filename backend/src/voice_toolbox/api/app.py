@@ -1,12 +1,19 @@
-"""FastAPI app factory: create tables, seed reference data, mount routers."""
+"""FastAPI app factory: create tables, seed reference data, mount routers.
+
+All routes live under the ``/api`` prefix (M3 decision) so the Vite dev
+proxy can forward ``/api/*`` cleanly and production can use the same path
+structure behind a reverse proxy.
+"""
 
 from __future__ import annotations
 
 from fastapi import FastAPI
 
-from voice_toolbox.api import auth, dashboard, goals, sessions
+from voice_toolbox.api import auth, dashboard, goals, sessions, stimuli
 from voice_toolbox.db.base import Base, SessionLocal, engine
 from voice_toolbox.db.seed import seed_reference_data
+
+API_PREFIX = "/api"
 
 
 def create_app() -> FastAPI:
@@ -20,10 +27,11 @@ def create_app() -> FastAPI:
         db.close()
 
     app = FastAPI(title="Voice Toolbox API", version="0.1.0")
-    app.include_router(auth.router)
-    app.include_router(goals.router)
-    app.include_router(sessions.router)
-    app.include_router(dashboard.router)
+    app.include_router(auth.router, prefix=API_PREFIX)
+    app.include_router(goals.router, prefix=API_PREFIX)
+    app.include_router(sessions.router, prefix=API_PREFIX)
+    app.include_router(dashboard.router, prefix=API_PREFIX)
+    app.include_router(stimuli.router, prefix=API_PREFIX)
     return app
 
 
