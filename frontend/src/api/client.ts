@@ -1,5 +1,16 @@
 // API client: a thin fetch wrapper that attaches the JWT and surfaces errors.
 // All API calls go through here (M3 ticket §7).
+//
+// DESIGN NOTES
+// ------------
+// - The `upload` method is separate because audio uploads are multipart form
+//   data, not JSON — the browser must set the Content-Type boundary itself,
+//   so we omit it here.
+// - Errors surface the backend's `detail` field (e.g., "Email already
+//   registered") so screens can show meaningful messages instead of raw
+//   status text.
+// - 204 responses (delete) return `undefined` rather than trying to parse a
+//   JSON body that doesn't exist.
 
 import { getToken } from '../auth/token'
 
