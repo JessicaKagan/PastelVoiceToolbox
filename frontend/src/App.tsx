@@ -1,122 +1,75 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+// App shell: routing + auth provider (M3 ticket §5, §7).
+//
+// DESIGN NOTES
+// ------------
+// - `AuthProvider` wraps the routes so every screen can call `useAuth()`
+//   without prop drilling.
+// - `PublicOnly` (in auth/guards.tsx) redirects already-authenticated users
+//   away from the login/register screens. The inverse (`RequireAuth`) will
+//   protect onboarding/session routes in Unit 5; the home screen here is a
+//   placeholder until the onboarding unit lands.
+// - The home screen is intentionally minimal: it exists so the auth flow has
+//   a destination and a logout affordance. Onboarding (consent + goal wizard)
+//   replaces it in the next unit.
 
-function App() {
-  const [count, setCount] = useState(0)
+import { Navigate, Route, Routes } from 'react-router-dom'
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
+import { AuthProvider, useAuth } from './auth/AuthContext'
+import { PublicOnly } from './auth/guards'
+import { LoginScreen } from './auth/LoginScreen'
+import { RegisterScreen } from './auth/RegisterScreen'
+import { Button } from './components/ui/button'
+
+function HomeScreen() {
+  const { token, logout } = useAuth()
+
+  if (token === null) {
+    return (
+      <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-4 text-center">
         <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+          <h1 className="text-2xl font-semibold">Voice Toolbox</h1>
+          <p className="mt-2 text-muted-foreground">
+            Practice your voice goals with guided recordings and objective feedback.
           </p>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+        <div className="flex gap-3">
+          <Button asChild>
+            <a href="/register">Get started</a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href="/login">Log in</a>
+          </Button>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      </div>
+    )
+  }
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+  return (
+    <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-4 text-center">
+      <div>
+        <h1 className="text-2xl font-semibold">You're logged in</h1>
+        <p className="mt-2 text-muted-foreground">
+          Onboarding (privacy consent + goal setup) is the next step.
+        </p>
+      </div>
+      <Button variant="outline" onClick={logout}>
+        Log out
+      </Button>
+    </div>
   )
 }
 
-export default App
+export default function App() {
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route path="/" element={<HomeScreen />} />
+        <Route element={<PublicOnly />}>
+          <Route path="/login" element={<LoginScreen />} />
+          <Route path="/register" element={<RegisterScreen />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AuthProvider>
+  )
+}
