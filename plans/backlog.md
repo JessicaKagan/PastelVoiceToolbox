@@ -43,6 +43,7 @@
 | Item | Notes | Source |
 |---|---|---|
 | **httpOnly cookie auth** | JWT in localStorage for v1; httpOnly cookie is the hardening path (XSS-resistant, needs CSRF handling). | M3 §3, §12 |
+| **Stricter password requirements** | v1 requires min 8 chars (client + backend). Consider stricter rules (e.g., non-repetition, longer minimum) in M5. | M3 §7 (review) |
 | **Refresh tokens** | v1 has short-lived access tokens with no refresh (client re-logs-in). Refresh tokens are a token-lifecycle concern in our code. | M2 §6 |
 | **OAuth2 login** | "Log in with Google" etc. Would use `authlib`, not PyJWT. | M2 §12 |
 | **Per-user storage quotas** | Max sessions / max total bytes. Deferred hardening. | M2 §12 |
