@@ -1,0 +1,260 @@
+// Goal wizard (M3 ticket §8).
+//
+// DESIGN NOTES
+// ------------
+// - Always creates exactly one Goal (M3 decision). The direction picker maps
+//   to components: raise pitch → f0_target, brighten resonance →
+//   resonance_trend, both → both components. Composition is always
+//   weighted_sum (M2 §7.3).
+// - The F0 range is a placeholder (180–220 Hz, M3 §12), clearly labeled as
+//   adjustable and not clinically validated. Published reference ranges are a
+//   backlog item (spec §14).
+// - No "balance" option: the zone shape has no v1 goal type, so the wizard
+//   only offers what the goal layer can compute (M3 §3).
+// - Direction is plain state (a choice UI, not validated input); the F0 range
+//   is a React Hook Form + Zod form because it has real validation rules
+//   (bounds + min < max).
+
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation } from '@tanstack/react-query'
+import { cn } from 'cn'
+import { z } from 'zod'
+
+import { ApiError } from '../api/client'
+import { createGoal } from '../api/goals'
+import type { CreateGoalInput } from '../api/goals'
+import { Button } from '../components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '../components/ui/card'
+import { Input } from '../components/ui/input'
+import { Label } from '../components/ui/label'
+
+type Direction = 'raise_pitch' | 'brighten_resonance' | 'both'
+
+const DIRECTIONS: Array<{ value: Direction; label: string; description: string }> = [
+  {
+    value: 'raise_pitch',
+    label: 'Raise pitch',
+    description: 'Work toward a higher, more feminine-typical pitch range',
+  },
+  {
+    value: 'brighten_resonance',
+    label: 'Brighten resonance',
+    description: 'Shift resonance toward a brighter, more forward placement',
+  },
+  {
+    value: 'both',
+    label: 'Both',
+    description: 'Work on pitch and resonance together',
+  },
+]
+
+const DIRECTION_NAMES: Record<Direction, string> = {
+  raise_pitch: 'Raise pitch',
+  brighten_resonance: 'Brighten resonance',
+  both: 'Raise pitch + brighten resonance',
+}
+
+// Placeholder range (M3 §12): not clinically validated; adjustable in-wizard.
+const DEFAULT_F0_RANGE = { f0Min: 180, f0Max: 220 }
+
+const f0Schema = z
+  .object({
+    f0Min: z.coerce
+      .number()
+      .min(50, 'Min must be at least 50 Hz')
+      .max(400, 'Min must be at most 400 Hz'),
+    f0Max: z.coerce
+      .number()
+      .min(50, 'Max must be at least 50 Hz')
+      .max(400, 'Max must be at most 400 Hz'),
+  })
+  .refine((values) => values.f0Min < values.f0Max, {
+    message: 'Minimum must be below maximum',
+    path: ['f0Max'],
+  })
+
+type F0FormValues = z.infer<typeof f0Schema>
+
+interface GoalWizardProps {
+  onCreated: () => void
+}
+
+export function GoalWizard({ onCreated }: GoalWizardProps) {
+  const [direction, setDirection] = useState<Direction | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const needsF0 = direction === 'raise_pitch' || direction === 'both'
+
+  // z.coerce.number() makes the schema input type `unknown` (the raw string
+  // from the input); the explicit generics tell RHF the field type is the
+  // schema input and the submit payload is the schema output (numbers).
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<z.input<typeof f0Schema>, unknown, z.output<typeof f0Schema>>({
+    resolver: zodResolver(f0Schema),
+    defaultValues: DEFAULT_F0_RANGE,
+  })
+
+  const createMutation = useMutation({
+    mutationFn: (input: CreateGoalInput) => createGoal(input),
+    onSuccess: onCreated,
+    onError: (err) => {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Something went wrong. Please try again.',
+      )
+    },
+  })
+
+  const buildGoal = (f0: F0FormValues): CreateGoalInput => {
+    const components: CreateGoalInput['components'] = []
+    if (direction === 'raise_pitch' || direction === 'both') {
+      components.push({
+        goal_type: 'f0_target',
+        config: { target_f0_range: [f0.f0Min, f0.f0Max] },
+        weight: 1,
+      })
+    }
+    if (direction === 'brighten_resonance' || direction === 'both') {
+      components.push({ goal_type: 'resonance_trend', config: {}, weight: 1 })
+    }
+    return {
+      name: DIRECTION_NAMES[direction as Direction],
+      composition: { strategy: 'weighted_sum' },
+      components,
+    }
+  }
+
+  const handleConfirm = (f0: F0FormValues) => {
+    if (direction === null) return
+    createMutation.mutate(buildGoal(f0))
+  }
+
+  const handleConfirmWithoutF0 = () => {
+    if (direction === null) return
+    // F0 values are unused for a resonance-only goal; pass defaults.
+    createMutation.mutate(buildGoal(DEFAULT_F0_RANGE))
+  }
+
+  return (
+    <div className="flex min-h-svh items-center justify-center p-4">
+      <Card className="w-full max-w-lg">
+        <CardHeader>
+          <CardTitle>Set up your goal</CardTitle>
+          <CardDescription>What would you like to work toward?</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col gap-3">
+            {DIRECTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setDirection(option.value)}
+                aria-pressed={direction === option.value}
+                className={cn(
+                  'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors',
+                  direction === option.value
+                    ? 'border-primary bg-primary/5'
+                    : 'border-border hover:bg-muted',
+                )}
+              >
+                <span className="font-medium">{option.label}</span>
+                <span className="text-sm text-muted-foreground">
+                  {option.description}
+                </span>
+              </button>
+            ))}
+
+            {needsF0 && (
+              <form
+                onSubmit={handleSubmit(handleConfirm)}
+                className="mt-2 flex flex-col gap-4"
+                noValidate
+              >
+                <div>
+                  <p className="text-sm text-muted-foreground">
+                    Suggested target range — a placeholder, adjust to your voice:
+                  </p>
+                  <div className="mt-2 flex items-end gap-3">
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="f0Min">Min (Hz)</Label>
+                      <Input
+                        id="f0Min"
+                        type="number"
+                        inputMode="numeric"
+                        aria-invalid={errors.f0Min ? true : undefined}
+                        {...register('f0Min')}
+                      />
+                      {errors.f0Min && (
+                        <p className="text-sm text-destructive">
+                          {errors.f0Min.message}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="f0Max">Max (Hz)</Label>
+                      <Input
+                        id="f0Max"
+                        type="number"
+                        inputMode="numeric"
+                        aria-invalid={errors.f0Max ? true : undefined}
+                        {...register('f0Max')}
+                      />
+                      {errors.f0Max && (
+                        <p className="text-sm text-destructive">
+                          {errors.f0Max.message}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {error && (
+                  <p role="alert" aria-live="polite" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                <Button type="submit" disabled={createMutation.isPending}>
+                  {createMutation.isPending ? 'Creating…' : 'Create goal'}
+                </Button>
+              </form>
+            )}
+
+            {direction === 'brighten_resonance' && (
+              <>
+                {error && (
+                  <p role="alert" aria-live="polite" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                <Button
+                  onClick={handleConfirmWithoutF0}
+                  disabled={createMutation.isPending}
+                  className="mt-2"
+                >
+                  {createMutation.isPending ? 'Creating…' : 'Create goal'}
+                </Button>
+              </>
+            )}
+          </div>
+        </CardContent>
+        <CardFooter className="justify-center">
+          <p className="text-sm text-muted-foreground">
+            You can adjust your goal later.
+          </p>
+        </CardFooter>
+      </Card>
+    </div>
+  )
+}
