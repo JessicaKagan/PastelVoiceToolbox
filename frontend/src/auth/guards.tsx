@@ -10,9 +10,8 @@
 // - `redirectTo` is a prop (not hardcoded) so guards are reusable outside the
 //   root app — e.g., a logged-in user hitting /login could later be sent to
 //   /onboarding instead of /.
-// - `RequireAuth` (the inverse: no token → redirect to /login) is planned for
-//   Unit 5 when onboarding/session routes exist. Not implemented yet — this
-//   file is the home for it when it lands.
+// - `PublicOnly` keeps authenticated users off the auth screens; `RequireAuth`
+//   (added in Unit 5) protects onboarding/session routes from anonymous users.
 
 import { Navigate, Outlet } from 'react-router-dom'
 
@@ -25,6 +24,14 @@ interface GuardProps {
 export function PublicOnly({ redirectTo = '/' }: GuardProps) {
   const { token } = useAuth()
   if (token !== null) {
+    return <Navigate to={redirectTo} replace />
+  }
+  return <Outlet />
+}
+
+export function RequireAuth({ redirectTo = '/login' }: GuardProps) {
+  const { token } = useAuth()
+  if (token === null) {
     return <Navigate to={redirectTo} replace />
   }
   return <Outlet />
