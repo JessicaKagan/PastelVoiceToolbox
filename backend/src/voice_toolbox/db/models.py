@@ -21,6 +21,12 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String, unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String)
+    # Nullable consent timestamp (M3 §12): v1 uses a single static consent text,
+    # so a timestamp on the users row is sufficient. A versioned consent table
+    # is the M5 upgrade when the consent text changes.
+    consent_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     goals: Mapped[list["Goal"]] = relationship(back_populates="user")

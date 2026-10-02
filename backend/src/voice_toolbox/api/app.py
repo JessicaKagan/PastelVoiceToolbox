@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from voice_toolbox.api import auth, dashboard, goals, sessions, stimuli
+from voice_toolbox.api import auth, dashboard, goals, sessions, stimuli, users
 from voice_toolbox.db.base import Base, SessionLocal, engine
 from voice_toolbox.db.seed import seed_reference_data
 
@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions.router, prefix=API_PREFIX)
     app.include_router(dashboard.router, prefix=API_PREFIX)
     app.include_router(stimuli.router, prefix=API_PREFIX)
+    app.include_router(users.router, prefix=API_PREFIX)
     return app
 
 
