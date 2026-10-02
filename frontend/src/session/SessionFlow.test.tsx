@@ -1,0 +1,154 @@
+// Session flow tests (M3 ticket §10): mock capture/upload → verify the
+// per-trial sequence, self-rating, and analyze trigger.
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  createSession,
+  submitRatings,
+  triggerAnalysis,
+  uploadRecording,
+} from '../api/sessions'
+import { listStimuli } from '../api/stimuli'
+import { requestMicrophone, startRecording } from '../audio/capture'
+import { SessionFlow } from './SessionFlow'
+
+vi.mock('../api/sessions', () => ({
+  createSession: vi.fn(),
+  uploadRecording: vi.fn(),
+  submitRatings: vi.fn(),
+  triggerAnalysis: vi.fn(),
+}))
+vi.mock('../api/stimuli', () => ({
+  listStimuli: vi.fn(),
+}))
+vi.mock('../audio/capture', () => ({
+  requestMicrophone: vi.fn(),
+  startRecording: vi.fn(),
+}))
+
+const mockCreateSession = vi.mocked(createSession)
+const mockUploadRecording = vi.mocked(uploadRecording)
+const mockSubmitRatings = vi.mocked(submitRatings)
+const mockTriggerAnalysis = vi.mocked(triggerAnalysis)
+const mockListStimuli = vi.mocked(listStimuli)
+const mockRequestMicrophone = vi.mocked(requestMicrophone)
+const mockStartRecording = vi.mocked(startRecording)
+
+const A_STIMULUS = { id: 1, kind: 'vowel', prompt_text: 'Sustain /a/', version: 1 }
+
+const SESSION = {
+  id: 1,
+  stimulus_set_version: 1,
+  self_rating: null,
+  status: 'pending',
+  created_at: '',
+}
+
+function makeRecorder(durationSeconds = 2) {
+  return {
+    stop: () => ({
+      samples: new Float32Array(44100 * durationSeconds).fill(0.5),
+      sampleRate: 44100,
+      durationSeconds,
+    }),
+  }
+}
+
+function renderFlow() {
+  const queryClient = new QueryClient()
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SessionFlow />
+    </QueryClientProvider>,
+  )
+}
+
+describe('SessionFlow', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockCreateSession.mockResolvedValue(SESSION)
+    mockListStimuli.mockResolvedValue([A_STIMULUS])
+    mockUploadRecording.mockResolvedValue({ id: 1, audio_ref: 'ref' })
+    mockSubmitRatings.mockResolvedValue({ ...SESSION, self_rating: { comfort: 5 } })
+    mockTriggerAnalysis.mockResolvedValue({ ...SESSION, status: 'analyzing' })
+    mockRequestMicrophone.mockResolvedValue({
+      getTracks: () => [],
+    } as unknown as MediaStream)
+    mockStartRecording.mockReturnValue(makeRecorder())
+  })
+
+  it('runs three /a/ trials, then self-rating, then analysis', async () => {
+    const user = userEvent.setup()
+    renderFlow()
+
+    // Mic gate
+    await user.click(screen.getByRole('button', { name: /allow microphone/i }))
+    await waitFor(() =>
+      expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument(),
+    )
+
+    // Three trials, each a separate upload
+    for (let trial = 1; trial <= 3; trial++) {
+      await user.click(screen.getByRole('button', { name: /start recording/i }))
+      await user.click(screen.getByRole('button', { name: /stop recording/i }))
+      await waitFor(() => expect(mockUploadRecording).toHaveBeenCalledTimes(trial))
+      if (trial < 3) {
+        await waitFor(() =>
+          expect(
+            screen.getByText(new RegExp(`trial ${trial + 1} of 3`, 'i')),
+          ).toBeInTheDocument(),
+        )
+      }
+    }
+
+    // Self-rating → comfort 5 → analyze
+    await waitFor(() =>
+      expect(screen.getByText(/how does your voice feel today/i)).toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('button', { name: /5 of 7/i }))
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+
+    await waitFor(() =>
+      expect(mockSubmitRatings).toHaveBeenCalledWith(1, { comfort: 5 }),
+    )
+    await waitFor(() => expect(mockTriggerAnalysis).toHaveBeenCalledWith(1))
+    await waitFor(() =>
+      expect(screen.getByText(/session complete/i)).toBeInTheDocument(),
+    )
+  })
+
+  it('re-records the same trial when the recording is too short', async () => {
+    const user = userEvent.setup()
+    mockStartRecording.mockReturnValue(makeRecorder(1)) // 1 s < 1.5 s minimum
+    renderFlow()
+
+    await user.click(screen.getByRole('button', { name: /allow microphone/i }))
+    await waitFor(() =>
+      expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument(),
+    )
+
+    await user.click(screen.getByRole('button', { name: /start recording/i }))
+    await user.click(screen.getByRole('button', { name: /stop recording/i }))
+
+    await waitFor(() => expect(screen.getByText(/too short/i)).toBeInTheDocument())
+    expect(mockUploadRecording).not.toHaveBeenCalled()
+    expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument()
+  })
+
+  it('shows a graceful denial message when mic access is refused', async () => {
+    const user = userEvent.setup()
+    mockRequestMicrophone.mockRejectedValue(new Error('denied'))
+    renderFlow()
+
+    await user.click(screen.getByRole('button', { name: /allow microphone/i }))
+
+    await waitFor(() =>
+      expect(screen.getByText(/microphone access was denied/i)).toBeInTheDocument(),
+    )
+    expect(mockCreateSession).not.toHaveBeenCalled()
+  })
+})
