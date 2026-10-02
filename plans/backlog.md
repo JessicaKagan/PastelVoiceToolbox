@@ -21,6 +21,7 @@
 | **Guest mode without account** | Spec §3.2: guest can try without an account; account required to save baseline/progress. Deferred: build account framework first. | spec §3.2, M2 §2.2 |
 | **Direct goal editing / goal management screen** | Wizard is the M3 creation path; direct component editing (weights/configs) is a frontend-only addition alongside the dashboard. | M3 §8 |
 | **Goal-alignment self-rating anchors** | Likert anchors tied to "how close am I to my target" — for users later in the process with a clearer sense of their target. | M3 §12 |
+| **Stimulus examples for newer users** | Post-MVP: show what each stimulus sounds like (e.g., an /a/ audio example, how the IPA vowel is used in a word) before recording. Most helpful for users unfamiliar with phonetic terms. | M3 §9 (review) |
 
 ---
 
@@ -74,6 +75,7 @@
 | **Zustand** | Upgrade if the M4 dashboard outgrows React context. | M3 §5.5 |
 | **TanStack Query** | Adopted in M3 for server state; listed here only as a reminder that it's now a committed dependency. | M3 §5.5 |
 | **AudioWorklet recorder** | M3 capture uses ScriptProcessorNode (deprecated but universally supported). AudioWorklet is the modern upgrade — lower latency, no main-thread processing. Post-M6; also relevant if real-time feedback (product backlog) lands. | M3 §9 (review) |
+| **Stimulus → UI kind registry** | DECIDED: map backend stimulus `kind` → prompt component via a registry (`{ vowel: VowelPrompt, sentence: SentencePrompt }`), mirroring the backend GoalType registry. M3 SessionFlow hardcodes the vowel prompt inline; extract `StimulusPrompt` + registry and make the trial loop generic before the sentence stimulus becomes active. | M3 §9 (review) |
 
 ---
 

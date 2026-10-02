@@ -5,11 +5,11 @@
 // - `AuthProvider` wraps the routes so every screen can call `useAuth()`
 //   without prop drilling.
 // - Guards (auth/guards.tsx) keep route groups honest: `PublicOnly` for the
-//   auth screens, `RequireAuth` for onboarding. App.tsx is pure route
-//   composition.
+//   auth screens, `RequireAuth` for onboarding and the session flow. App.tsx
+//   is pure route composition.
 // - The logged-in home screen reads onboarding state (consent + goal) via
-//   TanStack Query and points the user at /onboarding until both are done.
-//   The "all set" state is a placeholder until the session flow (Unit 6).
+//   TanStack Query and points the user at /onboarding until both are done,
+//   then at /session to practice.
 
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -22,6 +22,7 @@ import { LoginScreen } from './auth/LoginScreen'
 import { RegisterScreen } from './auth/RegisterScreen'
 import { Button } from './components/ui/button'
 import { OnboardingFlow } from './onboarding/OnboardingFlow'
+import { SessionFlow } from './session/SessionFlow'
 
 function AuthedHome() {
   const { logout } = useAuth()
@@ -54,9 +55,12 @@ function AuthedHome() {
           <div>
             <h1 className="text-2xl font-semibold">You're all set</h1>
             <p className="mt-2 text-muted-foreground">
-              Your goal is ready. Practice sessions are the next step.
+              Your goal is ready. Time to practice.
             </p>
           </div>
+          <Button asChild>
+            <Link to="/session">Start a practice session</Link>
+          </Button>
         </>
       )}
       <Button variant="outline" onClick={logout}>
@@ -104,6 +108,7 @@ export default function App() {
         </Route>
         <Route element={<RequireAuth />}>
           <Route path="/onboarding" element={<OnboardingFlow />} />
+          <Route path="/session" element={<SessionFlow />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
