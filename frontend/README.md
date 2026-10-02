@@ -1,32 +1,55 @@
-# React + TypeScript + Vite
+# Voice Toolbox — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + TypeScript + Vite web app for the Voice Toolbox recording flow (M3): auth, onboarding (consent + goal wizard), and the guided session flow (mic gate → ×3 /a/ trials → self-rating → analyze).
 
-Currently, two official plugins are available:
+## Tech stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **React 19 + TypeScript + Vite** — app shell and build
+- **shadcn/ui** (Tailwind v4 + Radix primitives) — components
+- **TanStack Query** — server state (goals, stimuli, sessions, profile)
+- **React Hook Form + Zod** — forms and validation
+- **React Router** — routing with guard components (`src/auth/guards.tsx`)
+- **Vitest + Testing Library** — unit tests
+- **ESLint + Prettier** — linting and formatting
 
-## React Compiler
+## Prerequisites
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Node 24+
+- The backend running on `http://localhost:8000` (see `backend/README.md`). The Vite dev server proxies `/api/*` to it.
 
-## Expanding the Oxlint configuration
+## Commands
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+| Command | Purpose |
+|---|---|
+| `npm install` | Install dependencies |
+| `npm run dev` | Start the dev server on port 5173 (proxies `/api` → `localhost:8000`) |
+| `npm run build` | Type-check (`tsc -b`) and build for production |
+| `npm run lint` | ESLint |
+| `npm run format` | Prettier (write) |
+| `npm run test -- --run` | Run the Vitest suite once |
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Running tests
+
+**Use a Powershell terminal.** The Vitest worker fails to initialize when spawned from `cmd.exe` in this environment (a `TypeError: Cannot read properties of undefined (reading 'config')` at the `describe` level — a terminal artifact, not a test failure). From Powershell:
+
+```powershell
+npm run test -- --run
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+To run a single file:
+
+```powershell
+npx vitest run src/audio/wav.test.ts
+```
+
+## Project layout
+
+```
+src/
+├── api/          # API client + typed endpoint wrappers (auth, goals, sessions, stimuli, users)
+├── audio/        # Web Audio capture + hand-rolled WAV encoder
+├── auth/         # AuthContext, token storage, route guards, login/register screens
+├── components/   # shadcn/ui components
+├── onboarding/   # ConsentScreen, GoalWizard, OnboardingFlow
+├── session/      # SessionFlow, SelfRating
+└── test/         # Vitest setup
