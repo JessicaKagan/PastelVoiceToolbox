@@ -73,6 +73,7 @@
 | **Charts (Recharts)** | M4 report + dashboard: F0 gauge, resonance trends, dual-track overlay. Declarative, React-native. | M3 §5.5 |
 | **Zustand** | Upgrade if the M4 dashboard outgrows React context. | M3 §5.5 |
 | **TanStack Query** | Adopted in M3 for server state; listed here only as a reminder that it's now a committed dependency. | M3 §5.5 |
+| **AudioWorklet recorder** | M3 capture uses ScriptProcessorNode (deprecated but universally supported). AudioWorklet is the modern upgrade — lower latency, no main-thread processing. Post-M6; also relevant if real-time feedback (product backlog) lands. | M3 §9 (review) |
 
 ---
 
