@@ -46,6 +46,7 @@
 | **httpOnly cookie auth** | JWT in localStorage for v1; httpOnly cookie is the hardening path (XSS-resistant, needs CSRF handling). | M3 §3, §12 |
 | **Stricter password requirements** | v1 requires min 8 chars (client + backend). Consider stricter rules (e.g., non-repetition, longer minimum) in M5. | M3 §7 (review) |
 | **Refresh tokens** | v1 has short-lived access tokens with no refresh (client re-logs-in). Refresh tokens are a token-lifecycle concern in our code. | M2 §6 |
+| **401 session-expiry UX** | Tokens expire 15 min after issuance with NO refresh on activity (static JWT in localStorage). Minimal fix: API client detects 401 → clears token → redirects to /login with "session expired" message. M4 candidate (dashboard sessions exceed 15 min); refresh tokens are the M5 proper fix. | M3 e2e (review) |
 | **OAuth2 login** | "Log in with Google" etc. Would use `authlib`, not PyJWT. | M2 §12 |
 | **Per-user storage quotas** | Max sessions / max total bytes. Deferred hardening. | M2 §12 |
 | **Rate limiting on upload/analyze** | Prevent authenticated abuse. Deferred hardening. | M2 §12 |
@@ -78,13 +79,14 @@
 | **TanStack Query** | Adopted in M3 for server state; listed here only as a reminder that it's now a committed dependency. | M3 §5.5 |
 | **AudioWorklet recorder** | M3 capture uses ScriptProcessorNode (deprecated but universally supported). AudioWorklet is the modern upgrade — lower latency, no main-thread processing. Post-M6; also relevant if real-time feedback (product backlog) lands. | M3 §9 (review) |
 | **Stimulus → UI kind registry** | DECIDED: map backend stimulus `kind` → prompt component via a registry (`{ vowel: VowelPrompt, sentence: SentencePrompt }`), mirroring the backend GoalType registry. M3 SessionFlow hardcodes the vowel prompt inline; extract `StimulusPrompt` + registry and make the trial loop generic before the sentence stimulus becomes active. | M3 §9 (review) |
+| **Recording level animation** | No visual feedback while recording. Expose an RMS level callback from `capture.ts`'s onaudioprocess and render a pulsing/level animation in SessionFlow. Supportive-UX win (reassures the user the mic hears them). Post-MVP polish. | M3 e2e (review) |
 
 ---
 
 ## Triage notes
 
-- **M4 candidates:** charts (Recharts), direct goal editing, directional resonance targets (if the dashboard needs them).
-- **M5 candidates:** httpOnly cookie auth, per-user quotas, rate limiting, worker protection, undo-friendly deletion, versioned consent table, raw-audio opt-in UX.
+- **M4 candidates:** charts (Recharts), direct goal editing, directional resonance targets (if the dashboard needs them), 401 session-expiry UX.
+- **M5 candidates:** httpOnly cookie auth, refresh tokens, per-user quotas, rate limiting, worker protection, undo-friendly deletion, versioned consent table, raw-audio opt-in UX.
 - **M6 candidates:** MinIO, full Docker Compose stack, Celery/RQ (if scale demands).
-- **Post-M6 / product direction:** real-time feedback, mobile clients, additional goal types, coach/clinical view, guided exercises, guest mode.
+- **Post-M6 / product direction:** real-time feedback, mobile clients, additional goal types, coach/clinical view, guided exercises, guest mode, recording level animation.
 - **Research-gated:** F0 reference ranges, validated self-rating instrument, formant ceiling / pitch floor per user group, /i/ decision.
