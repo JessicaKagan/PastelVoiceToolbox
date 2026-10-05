@@ -1,0 +1,177 @@
+"""M3 end-to-end smoke check: walk the full API flow through the Vite proxy.
+
+This is the baseline for future E2E tests (M3 e2e review). It exercises the
+exact contract the frontend depends on:
+
+    register -> /users/me -> consent -> stimuli -> goal -> session -> upload
+    (WAV) -> ratings -> analyze -> status poll
+
+Prerequisites: the backend (port 8000) and the Vite dev server (port 5173)
+must both be running. Run from the repo root:
+
+    python e2e/e2e_check.py
+
+The synthetic WAV includes leading/trailing silence so the SNR quality check
+has a measurable noise floor (a bare pure tone is correctly rejected).
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+import struct
+import time
+import urllib.error
+import urllib.request
+import wave
+from typing import Any
+
+BASE = "http://localhost:5173/api"
+
+
+def request(
+    method: str,
+    path: str,
+    body: dict | None = None,
+    token: str | None = None,
+    raw_body: bytes | None = None,
+    content_type: str | None = None,
+) -> tuple[int, Any]:
+    """Send a request and return (status, parsed JSON body)."""
+    url = BASE + path
+    data = raw_body if raw_body is not None else (json.dumps(body).encode() if body is not None else None)
+    headers: dict[str, str] = {}
+    if body is not None or content_type:
+        headers["Content-Type"] = content_type or "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            raw = resp.read()
+            return resp.status, json.loads(raw) if raw else None
+    except urllib.error.HTTPError as err:
+        raw = err.read()
+        try:
+            detail = json.loads(raw)
+        except Exception:
+            detail = {"detail": raw.decode(errors="replace")}
+        return err.code, detail
+
+
+def make_wav(duration: float = 2.0, sample_rate: int = 44100, frequency: float = 200.0) -> bytes:
+    """2-second 200 Hz sine WAV with leading/trailing silence (mono, 16-bit)."""
+    silence_seconds = 0.5
+    silence_samples = int(silence_seconds * sample_rate)
+    tone_samples = int(duration * sample_rate)
+
+    def quiet_tone(i: int) -> bytes:
+        # ~0.001 amplitude tone: a deterministic stand-in for room noise.
+        return struct.pack("<h", int(0.001 * 32767 * math.sin(2 * math.pi * 50 * i / sample_rate)))
+
+    def loud_tone(i: int) -> bytes:
+        return struct.pack("<h", int(0.4 * 32767 * math.sin(2 * math.pi * frequency * i / sample_rate)))
+
+    frames = b"".join(
+        [quiet_tone(i) for i in range(silence_samples)]
+        + [loud_tone(i) for i in range(tone_samples)]
+        + [quiet_tone(i) for i in range(silence_samples)]
+    )
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(frames)
+    return buffer.getvalue()
+
+
+def check(name: str, condition: bool, detail: Any = None) -> None:
+    status = "PASS" if condition else "FAIL"
+    print(f"[{status}] {name}" + (f" — {detail}" if detail is not None and not condition else ""))
+    if not condition:
+        raise SystemExit(1)
+
+
+def main() -> None:
+    email = f"e2e-{int(time.time())}@example.com"
+
+    # 1. Register
+    status, body = request("POST", "/auth/register", {"email": email, "password": "password123"})
+    check("register returns 201 + token", status == 201 and body.get("access_token"), body)
+    token = body["access_token"]
+
+    # 2. Profile (consent not yet accepted)
+    status, me = request("GET", "/users/me", token=token)
+    check("GET /users/me returns consent_accepted_at=null", status == 200 and me.get("consent_accepted_at") is None, me)
+
+    # 3. Accept consent
+    status, me = request("POST", "/users/me/consent", token=token)
+    check("consent records a timestamp", status == 200 and me.get("consent_accepted_at") is not None, me)
+
+    # 4. Stimuli
+    status, stimuli = request("GET", "/stimuli", token=token)
+    check("GET /stimuli returns the seeded set", status == 200 and len(stimuli) >= 1, stimuli)
+    a_stimulus = next((s for s in stimuli if s["kind"] == "vowel" and s["prompt_text"] == "Sustain /a/"), None)
+    check("stimulus set contains the /a/ vowel", a_stimulus is not None, stimuli)
+    assert a_stimulus is not None  # narrows the type for the upload below
+
+    # 5. Create a goal (raise pitch -> f0_target)
+    status, goal = request(
+        "POST",
+        "/goals",
+        {
+            "name": "Raise pitch",
+            "composition": {"strategy": "weighted_sum"},
+            "components": [{"goal_type": "f0_target", "config": {"target_f0_range": [180, 220]}, "weight": 1}],
+        },
+        token=token,
+    )
+    check("goal created with f0_target component", status == 201 and goal["components"][0]["goal_type"] == "f0_target", goal)
+
+    # 6. Create a session
+    status, session = request("POST", "/sessions", {"stimulus_set_version": 1}, token=token)
+    check("session created", status == 201 and session["status"] == "pending", session)
+    session_id = session["id"]
+
+    # 7. Upload a WAV recording (through the proxy, multipart)
+    wav_bytes = make_wav()
+    boundary = "----e2echeck"
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="recording.wav"\r\n'
+        f"Content-Type: audio/wav\r\n\r\n"
+    ).encode() + wav_bytes + f"\r\n--{boundary}--\r\n".encode()
+    status, recording = request(
+        "POST",
+        f"/sessions/{session_id}/recordings?stimulus_id={a_stimulus['id']}",
+        token=token,
+        raw_body=body,
+        content_type=f"multipart/form-data; boundary={boundary}",
+    )
+    check("WAV upload accepted (transcoded to FLAC)", status == 201 and recording.get("audio_ref", "").endswith(".flac"), recording)
+
+    # 8. Self-rating
+    status, session = request("POST", f"/sessions/{session_id}/ratings", {"self_rating": {"comfort": 5}}, token=token)
+    check("ratings stored", status == 200 and session["self_rating"]["comfort"] == 5, session)
+
+    # 9. Trigger analysis
+    status, session = request("POST", f"/sessions/{session_id}/analyze", token=token)
+    check("analysis triggered", status == 200 and session["status"] == "analyzing", session)
+
+    # 10. Poll until analyzed (background task)
+    analyzed = False
+    for _ in range(30):
+        time.sleep(0.5)
+        status, session = request("GET", f"/sessions/{session_id}", token=token)
+        if session.get("status") == "analyzed":
+            analyzed = True
+            break
+    check("session reaches analyzed", analyzed, session)
+
+    print("\nAll end-to-end checks passed.")
+
+
+if __name__ == "__main__":
+    main()
