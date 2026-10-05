@@ -18,13 +18,18 @@ DEFAULT_FULL_PROGRESS_DELTA = 50.0
 
 def _feature_value(
     feature_vectors: list[FeatureVector], feature_id: str
-) -> float:
-    """Return the first non-NaN value for a feature across the vectors."""
+) -> float | None:
+    """Return the first non-NaN value for a feature, or None if absent.
+
+    A missing feature (e.g., a goal component that needs a feature the
+    session's stimuli don't produce) yields None so shapes can score it as
+    neutral (0.0) rather than failing the whole session (M3 e2e fix).
+    """
     for vector in feature_vectors:
         value = vector.features.get(feature_id)
         if value is not None and not math.isnan(value):
             return value
-    raise ValueError(f"Feature {feature_id!r} not found in feature vectors")
+    return None
 
 
 def directional(
@@ -37,6 +42,8 @@ def directional(
     Config: ``target_f0_range`` [lo, hi], optional ``decay_hz`` (default 50).
     """
     value = _feature_value(feature_vectors, feature_id)
+    if value is None:
+        return 0.0
     low, high = config["target_f0_range"]
     decay_hz = config.get("decay_hz", DEFAULT_DECAY_HZ)
 
@@ -55,12 +62,14 @@ def trend(
     """Score magnitude of change from baseline, normalized.
 
     Config: optional ``full_progress_delta`` (default 50). Direction-agnostic
-    in v1. Returns 0.0 if no baseline exists yet.
+    in v1. Returns 0.0 if no baseline exists yet or the feature is missing.
     """
     if baseline_feature_vectors is None:
         return 0.0
     current = _feature_value(feature_vectors, feature_id)
     baseline = _feature_value(baseline_feature_vectors, feature_id)
+    if current is None or baseline is None:
+        return 0.0
     delta = abs(current - baseline)
     full_delta = config.get("full_progress_delta", DEFAULT_FULL_PROGRESS_DELTA)
     return min(1.0, delta / full_delta)
@@ -77,6 +86,8 @@ def zone(
     capability; no v1 goal type uses it yet.
     """
     value = _feature_value(feature_vectors, feature_id)
+    if value is None:
+        return 0.0
     low, high = config["target_zone"]
     decay_hz = config.get("decay_hz", DEFAULT_DECAY_HZ)
 

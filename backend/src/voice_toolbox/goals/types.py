@@ -66,10 +66,14 @@ def _make_zone(feature_id: str) -> ProgressFunction:
 # v1 goal types. The `zone` shape is implemented but no zone goal type is
 # registered in v1 (M2 ticket §7.1).
 GOAL_TYPES: dict[str, GoalType] = {
+    # f0_target measures sustained /a/ pitch (f0_mean_sustained), matching the
+    # M3 session protocol (×3 /a/ trials). M2 originally used f0_mean_speech
+    # (sentence stimulus), but the M3 flow collects only /a/ — the goal must
+    # score what the protocol measures (M3 e2e fix).
     "f0_target": GoalType(
         name="f0_target",
         progress_shape="directional",
-        required_features=["f0_mean_speech"],
+        required_features=["f0_mean_sustained"],
         config_schema={
             "type": "object",
             "properties": {
@@ -83,7 +87,7 @@ GOAL_TYPES: dict[str, GoalType] = {
             },
             "required": ["target_f0_range"],
         },
-        progress_function=_make_directional("f0_mean_speech"),
+        progress_function=_make_directional("f0_mean_sustained"),
     ),
     "resonance_trend": GoalType(
         name="resonance_trend",

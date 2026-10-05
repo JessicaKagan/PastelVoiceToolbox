@@ -36,6 +36,11 @@ class TestDirectional:
     def test_beyond_decay_scores_zero(self):
         assert directional("f0", self.config, [_vector({"f0": 300.0})]) == 0.0
 
+    def test_missing_feature_scores_zero(self):
+        # A goal component whose feature the session's stimuli don't produce
+        # must degrade to 0.0, not fail the session (M3 e2e fix).
+        assert directional("f0", self.config, [_vector({})]) == 0.0
+
 
 class TestTrend:
     """Trend shape: magnitude of change from baseline, normalized."""
@@ -55,6 +60,11 @@ class TestTrend:
         baseline = [_vector({"f1": 700.0})]
         assert trend("f1", self.config, current, baseline) == pytest.approx(0.5)
 
+    def test_missing_feature_scores_zero(self):
+        current = [_vector({})]
+        baseline = [_vector({"f1": 700.0})]
+        assert trend("f1", self.config, current, baseline) == 0.0
+
 
 class TestZone:
     """Zone shape: proximity to a perceptual middle (capability, no v1 type)."""
@@ -66,6 +76,9 @@ class TestZone:
 
     def test_outside_decays(self):
         assert zone("f0", self.config, [_vector({"f0": 245.0})]) == pytest.approx(0.5)
+
+    def test_missing_feature_scores_zero(self):
+        assert zone("f0", self.config, [_vector({})]) == 0.0
 
 
 class TestComposition:

@@ -17,7 +17,8 @@ GOAL_TYPES = [
     {
         "name": "f0_target",
         "progress_shape": "directional",
-        "required_features": ["f0_mean_speech"],
+        # Sustained /a/ pitch — matches the M3 session protocol (M3 e2e fix).
+        "required_features": ["f0_mean_sustained"],
         "config_schema": {
             "type": "object",
             "properties": {
