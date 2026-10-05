@@ -64,6 +64,8 @@
 | **WebSockets status push** | Polling in v1; WebSocket endpoint for instant status pushes is a contained change behind the status-check seam. | spec §7.2 |
 | **Presigned-URL direct-to-storage uploads** | Scale path for large uploads; not built in v1. | spec §11.3 |
 | **Full Docker Compose stack** | M6: API + Postgres + frontend + MinIO. | spec §13 |
+| **Worker error logging** | The analysis worker's `except Exception` swallows failures silently (session → `failed` with no traceback), which made the M3 e2e bug hard to diagnose. Log the exception (or store it on the session) before marking failed. | M3 e2e (review) |
+| **E2E test infrastructure** | `e2e/e2e_check.py` is the baseline smoke test (full API flow through the Vite proxy). Build it out into a proper E2E suite (e.g., Playwright for the browser flow incl. mic) in a later milestone. | M3 e2e (review) |
 
 ---
 
