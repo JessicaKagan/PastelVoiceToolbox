@@ -19,14 +19,14 @@ React + TypeScript + Vite web app for the Voice Toolbox recording flow (M3): aut
 
 ## Commands
 
-| Command | Purpose |
-|---|---|
-| `npm install` | Install dependencies |
-| `npm run dev` | Start the dev server on port 5173 (proxies `/api` → `localhost:8000`) |
-| `npm run build` | Type-check (`tsc -b`) and build for production |
-| `npm run lint` | ESLint |
-| `npm run format` | Prettier (write) |
-| `npm run test -- --run` | Run the Vitest suite once |
+| Command                 | Purpose                                                               |
+| ----------------------- | --------------------------------------------------------------------- |
+| `npm install`           | Install dependencies                                                  |
+| `npm run dev`           | Start the dev server on port 5173 (proxies `/api` → `localhost:8000`) |
+| `npm run build`         | Type-check (`tsc -b`) and build for production                        |
+| `npm run lint`          | ESLint                                                                |
+| `npm run format`        | Prettier (write)                                                      |
+| `npm run test -- --run` | Run the Vitest suite once                                             |
 
 ## Running tests
 
@@ -53,3 +53,4 @@ src/
 ├── onboarding/   # ConsentScreen, GoalWizard, OnboardingFlow
 ├── session/      # SessionFlow, SelfRating
 └── test/         # Vitest setup
+```

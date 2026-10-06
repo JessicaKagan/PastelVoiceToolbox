@@ -13,26 +13,26 @@
 // - `PublicOnly` keeps authenticated users off the auth screens; `RequireAuth`
 //   (added in Unit 5) protects onboarding/session routes from anonymous users.
 
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet } from 'react-router-dom';
 
-import { useAuth } from './AuthContext'
+import { useAuth } from './AuthContext';
 
 interface GuardProps {
-  redirectTo?: string
+    redirectTo?: string;
 }
 
 export function PublicOnly({ redirectTo = '/' }: GuardProps) {
-  const { token } = useAuth()
-  if (token !== null) {
-    return <Navigate to={redirectTo} replace />
-  }
-  return <Outlet />
+    const { token } = useAuth();
+    if (token !== null) {
+        return <Navigate to={redirectTo} replace />;
+    }
+    return <Outlet />;
 }
 
 export function RequireAuth({ redirectTo = '/login' }: GuardProps) {
-  const { token } = useAuth()
-  if (token === null) {
-    return <Navigate to={redirectTo} replace />
-  }
-  return <Outlet />
+    const { token } = useAuth();
+    if (token === null) {
+        return <Navigate to={redirectTo} replace />;
+    }
+    return <Outlet />;
 }

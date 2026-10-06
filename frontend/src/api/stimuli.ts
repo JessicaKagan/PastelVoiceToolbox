@@ -5,15 +5,15 @@
 // - Stimulus IDs depend on DB seeding order — never hardcode them. The
 //   session flow finds the /a/ stimulus by kind + prompt text instead.
 
-import { api } from './client'
+import { api } from './client';
 
 export interface Stimulus {
-  id: number
-  kind: string
-  prompt_text: string
-  version: number
+    id: number;
+    kind: string;
+    prompt_text: string;
+    version: number;
 }
 
 export function listStimuli(): Promise<Stimulus[]> {
-  return api.get<Stimulus[]>('/stimuli')
+    return api.get<Stimulus[]>('/stimuli');
 }

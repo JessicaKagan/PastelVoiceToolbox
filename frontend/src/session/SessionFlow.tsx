@@ -12,279 +12,260 @@
 // - The mic stream and recorder are cleaned up on unmount (stop tracks, close
 //   the AudioContext) so the mic light turns off when leaving the screen.
 
-import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
-import { ApiError } from '../api/client'
-import {
-  createSession,
-  submitRatings,
-  triggerAnalysis,
-  uploadRecording,
-} from '../api/sessions'
-import { listStimuli } from '../api/stimuli'
-import { requestMicrophone, startRecording } from '../audio/capture'
-import type { Recorder } from '../audio/capture'
-import { encodeWav } from '../audio/wav'
-import { Button } from '../components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '../components/ui/card'
-import { SelfRating } from './SelfRating'
+import { ApiError } from '../api/client';
+import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
+import { listStimuli } from '../api/stimuli';
+import { requestMicrophone, startRecording } from '../audio/capture';
+import type { Recorder } from '../audio/capture';
+import { encodeWav } from '../audio/wav';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { SelfRating } from './SelfRating';
 
-const TRIAL_COUNT = 3
+const TRIAL_COUNT = 3;
 // Mirrors backend MIN_DURATION_SECONDS["vowel"] (quality/checks.py).
-const MIN_DURATION_SECONDS = 1.5
+const MIN_DURATION_SECONDS = 1.5;
 // Below this RMS the recording is effectively silent.
-const MIN_RMS = 0.01
+const MIN_RMS = 0.01;
 
-type Phase = 'mic' | 'trials' | 'rating' | 'analyzing' | 'done'
+type Phase = 'mic' | 'trials' | 'rating' | 'analyzing' | 'done';
 
 function computeRms(samples: Float32Array): number {
-  let sumOfSquares = 0
-  for (let i = 0; i < samples.length; i++) {
-    sumOfSquares += samples[i] * samples[i]
-  }
-  return Math.sqrt(sumOfSquares / samples.length)
+    let sumOfSquares = 0;
+    for (let i = 0; i < samples.length; i++) {
+        sumOfSquares += samples[i] * samples[i];
+    }
+    return Math.sqrt(sumOfSquares / samples.length);
 }
 
 export function SessionFlow() {
-  const [phase, setPhase] = useState<Phase>('mic')
-  const [micError, setMicError] = useState<string | null>(null)
-  const [stream, setStream] = useState<MediaStream | null>(null)
-  const [sessionId, setSessionId] = useState<number | null>(null)
-  const [trialIndex, setTrialIndex] = useState(0)
-  const [isRecording, setIsRecording] = useState(false)
-  const [isUploading, setIsUploading] = useState(false)
-  const [isRatingSubmitting, setIsRatingSubmitting] = useState(false)
-  const [flowError, setFlowError] = useState<string | null>(null)
-  const recorderRef = useRef<Recorder | null>(null)
+    const [phase, setPhase] = useState<Phase>('mic');
+    const [micError, setMicError] = useState<string | null>(null);
+    const [stream, setStream] = useState<MediaStream | null>(null);
+    const [sessionId, setSessionId] = useState<number | null>(null);
+    const [trialIndex, setTrialIndex] = useState(0);
+    const [isRecording, setIsRecording] = useState(false);
+    const [isUploading, setIsUploading] = useState(false);
+    const [isRatingSubmitting, setIsRatingSubmitting] = useState(false);
+    const [flowError, setFlowError] = useState<string | null>(null);
+    const recorderRef = useRef<Recorder | null>(null);
 
-  const stimuliQuery = useQuery({
-    queryKey: ['stimuli'],
-    queryFn: listStimuli,
-    enabled: phase === 'trials',
-  })
+    const stimuliQuery = useQuery({
+        queryKey: ['stimuli'],
+        queryFn: listStimuli,
+        enabled: phase === 'trials',
+    });
 
-  // Cleanup on unmount: stop the recorder and release the mic.
-  useEffect(() => {
-    return () => {
-      recorderRef.current?.stop()
-      stream?.getTracks().forEach((track) => track.stop())
+    // Cleanup on unmount: stop the recorder and release the mic.
+    useEffect(() => {
+        return () => {
+            recorderRef.current?.stop();
+            stream?.getTracks().forEach((track) => track.stop());
+        };
+    }, [stream]);
+
+    const handleAllowMicrophone = async () => {
+        setMicError(null);
+        try {
+            const micStream = await requestMicrophone();
+            setStream(micStream);
+        } catch {
+            setMicError(
+                'Microphone access was denied. Please allow it in your browser and try again.',
+            );
+            return;
+        }
+        try {
+            const session = await createSession();
+            setSessionId(session.id);
+            setPhase('trials');
+        } catch (err) {
+            setMicError(
+                err instanceof ApiError
+                    ? err.message
+                    : 'Could not start a session. Please try again.',
+            );
+        }
+    };
+
+    const handleStartRecording = () => {
+        if (stream === null) return;
+        setFlowError(null);
+        recorderRef.current = startRecording(stream);
+        setIsRecording(true);
+    };
+
+    const handleStopRecording = async () => {
+        const recorder = recorderRef.current;
+        if (recorder === null) return;
+        const result = recorder.stop();
+        recorderRef.current = null;
+        setIsRecording(false);
+
+        // Client-side basics only (M3 §9); the server is authoritative.
+        if (result.durationSeconds < MIN_DURATION_SECONDS) {
+            setFlowError(
+                `Recording was too short (${result.durationSeconds.toFixed(1)} s). ` +
+                    `Please sustain the vowel for at least ${MIN_DURATION_SECONDS} s.`,
+            );
+            return;
+        }
+        if (computeRms(result.samples) < MIN_RMS) {
+            setFlowError('The recording was too quiet. Please speak up and try again.');
+            return;
+        }
+
+        const aStimulus = stimuliQuery.data?.find(
+            (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
+        );
+        if (sessionId === null || aStimulus === undefined) return;
+
+        const wavBlob = encodeWav(result.samples, result.sampleRate);
+        setIsUploading(true);
+        try {
+            await uploadRecording(sessionId, aStimulus.id, wavBlob);
+            if (trialIndex + 1 >= TRIAL_COUNT) {
+                setPhase('rating');
+            } else {
+                setTrialIndex((index) => index + 1);
+            }
+        } catch (err) {
+            setFlowError(
+                err instanceof ApiError ? err.message : 'Upload failed. Please try again.',
+            );
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const handleRatingSubmit = async (rating: number) => {
+        if (sessionId === null) return;
+        setFlowError(null);
+        setIsRatingSubmitting(true);
+        try {
+            await submitRatings(sessionId, { comfort: rating });
+            setPhase('analyzing');
+            await triggerAnalysis(sessionId);
+            setPhase('done');
+        } catch (err) {
+            setFlowError(
+                err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',
+            );
+        } finally {
+            setIsRatingSubmitting(false);
+        }
+    };
+
+    if (phase === 'mic') {
+        return (
+            <div className="flex min-h-svh items-center justify-center p-4">
+                <Card className="w-full max-w-md">
+                    <CardHeader>
+                        <CardTitle>Microphone access</CardTitle>
+                        <CardDescription>
+                            We need your microphone to record your voice
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-4">
+                        <p className="text-sm text-muted-foreground">
+                            You'll sustain /a/ three times. Recordings are analyzed and discarded by
+                            default.
+                        </p>
+                        {micError && (
+                            <p role="alert" aria-live="polite" className="text-sm text-destructive">
+                                {micError}
+                            </p>
+                        )}
+                        <Button onClick={handleAllowMicrophone}>Allow microphone</Button>
+                    </CardContent>
+                </Card>
+            </div>
+        );
     }
-  }, [stream])
 
-  const handleAllowMicrophone = async () => {
-    setMicError(null)
-    try {
-      const micStream = await requestMicrophone()
-      setStream(micStream)
-    } catch {
-      setMicError(
-        'Microphone access was denied. Please allow it in your browser and try again.',
-      )
-      return
+    if (phase === 'trials') {
+        if (stimuliQuery.isLoading) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
+                    Loading…
+                </div>
+            );
+        }
+        const aStimulus = stimuliQuery.data?.find(
+            (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
+        );
+        if (stimuliQuery.isError || aStimulus === undefined) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                    Couldn't load the practice prompts. Please try again.
+                </div>
+            );
+        }
+        return (
+            <div className="flex min-h-svh items-center justify-center p-4">
+                <Card className="w-full max-w-md">
+                    <CardHeader>
+                        <CardTitle>Sustain /a/</CardTitle>
+                        <CardDescription>
+                            Trial {trialIndex + 1} of {TRIAL_COUNT}
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-4">
+                        <p className="text-sm text-muted-foreground">
+                            Take a breath, then sustain a steady /a/ for a few seconds.
+                        </p>
+                        {flowError && (
+                            <p role="alert" aria-live="polite" className="text-sm text-destructive">
+                                {flowError}
+                            </p>
+                        )}
+                        {isRecording ? (
+                            <Button
+                                onClick={handleStopRecording}
+                                variant="destructive"
+                                disabled={isUploading}
+                            >
+                                Stop recording
+                            </Button>
+                        ) : (
+                            <Button onClick={handleStartRecording} disabled={isUploading}>
+                                {isUploading ? 'Uploading…' : 'Start recording'}
+                            </Button>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
+        );
     }
-    try {
-      const session = await createSession()
-      setSessionId(session.id)
-      setPhase('trials')
-    } catch (err) {
-      setMicError(
-        err instanceof ApiError
-          ? err.message
-          : 'Could not start a session. Please try again.',
-      )
-    }
-  }
 
-  const handleStartRecording = () => {
-    if (stream === null) return
-    setFlowError(null)
-    recorderRef.current = startRecording(stream)
-    setIsRecording(true)
-  }
-
-  const handleStopRecording = async () => {
-    const recorder = recorderRef.current
-    if (recorder === null) return
-    const result = recorder.stop()
-    recorderRef.current = null
-    setIsRecording(false)
-
-    // Client-side basics only (M3 §9); the server is authoritative.
-    if (result.durationSeconds < MIN_DURATION_SECONDS) {
-      setFlowError(
-        `Recording was too short (${result.durationSeconds.toFixed(1)} s). ` +
-          `Please sustain the vowel for at least ${MIN_DURATION_SECONDS} s.`,
-      )
-      return
-    }
-    if (computeRms(result.samples) < MIN_RMS) {
-      setFlowError('The recording was too quiet. Please speak up and try again.')
-      return
+    if (phase === 'rating') {
+        return <SelfRating onSubmit={handleRatingSubmit} isSubmitting={isRatingSubmitting} />;
     }
 
-    const aStimulus = stimuliQuery.data?.find(
-      (stimulus) =>
-        stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
-    )
-    if (sessionId === null || aStimulus === undefined) return
-
-    const wavBlob = encodeWav(result.samples, result.sampleRate)
-    setIsUploading(true)
-    try {
-      await uploadRecording(sessionId, aStimulus.id, wavBlob)
-      if (trialIndex + 1 >= TRIAL_COUNT) {
-        setPhase('rating')
-      } else {
-        setTrialIndex((index) => index + 1)
-      }
-    } catch (err) {
-      setFlowError(
-        err instanceof ApiError
-          ? err.message
-          : 'Upload failed. Please try again.',
-      )
-    } finally {
-      setIsUploading(false)
+    if (phase === 'analyzing') {
+        return (
+            <div className="flex min-h-svh items-center justify-center p-4 text-center">
+                <div>
+                    <h1 className="text-2xl font-semibold">Analyzing…</h1>
+                    <p className="mt-2 text-muted-foreground">
+                        Measuring pitch, resonance, and quality.
+                    </p>
+                </div>
+            </div>
+        );
     }
-  }
 
-  const handleRatingSubmit = async (rating: number) => {
-    if (sessionId === null) return
-    setFlowError(null)
-    setIsRatingSubmitting(true)
-    try {
-      await submitRatings(sessionId, { comfort: rating })
-      setPhase('analyzing')
-      await triggerAnalysis(sessionId)
-      setPhase('done')
-    } catch (err) {
-      setFlowError(
-        err instanceof ApiError
-          ? err.message
-          : 'Something went wrong. Please try again.',
-      )
-    } finally {
-      setIsRatingSubmitting(false)
-    }
-  }
-
-  if (phase === 'mic') {
     return (
-      <div className="flex min-h-svh items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Microphone access</CardTitle>
-            <CardDescription>
-              We need your microphone to record your voice
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              You'll sustain /a/ three times. Recordings are analyzed and
-              discarded by default.
-            </p>
-            {micError && (
-              <p role="alert" aria-live="polite" className="text-sm text-destructive">
-                {micError}
-              </p>
-            )}
-            <Button onClick={handleAllowMicrophone}>Allow microphone</Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  if (phase === 'trials') {
-    if (stimuliQuery.isLoading) {
-      return (
-        <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
-          Loading…
+        <div className="flex min-h-svh items-center justify-center p-4 text-center">
+            <div>
+                <h1 className="text-2xl font-semibold">Session complete</h1>
+                <p className="mt-2 text-muted-foreground">
+                    Your report and progress dashboard are coming in the next milestone.
+                </p>
+            </div>
         </div>
-      )
-    }
-    const aStimulus = stimuliQuery.data?.find(
-      (stimulus) =>
-        stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
-    )
-    if (stimuliQuery.isError || aStimulus === undefined) {
-      return (
-        <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
-          Couldn't load the practice prompts. Please try again.
-        </div>
-      )
-    }
-    return (
-      <div className="flex min-h-svh items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Sustain /a/</CardTitle>
-            <CardDescription>
-              Trial {trialIndex + 1} of {TRIAL_COUNT}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Take a breath, then sustain a steady /a/ for a few seconds.
-            </p>
-            {flowError && (
-              <p role="alert" aria-live="polite" className="text-sm text-destructive">
-                {flowError}
-              </p>
-            )}
-            {isRecording ? (
-              <Button
-                onClick={handleStopRecording}
-                variant="destructive"
-                disabled={isUploading}
-              >
-                Stop recording
-              </Button>
-            ) : (
-              <Button onClick={handleStartRecording} disabled={isUploading}>
-                {isUploading ? 'Uploading…' : 'Start recording'}
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  if (phase === 'rating') {
-    return (
-      <SelfRating onSubmit={handleRatingSubmit} isSubmitting={isRatingSubmitting} />
-    )
-  }
-
-  if (phase === 'analyzing') {
-    return (
-      <div className="flex min-h-svh items-center justify-center p-4 text-center">
-        <div>
-          <h1 className="text-2xl font-semibold">Analyzing…</h1>
-          <p className="mt-2 text-muted-foreground">
-            Measuring pitch, resonance, and quality.
-          </p>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex min-h-svh items-center justify-center p-4 text-center">
-      <div>
-        <h1 className="text-2xl font-semibold">Session complete</h1>
-        <p className="mt-2 text-muted-foreground">
-          Your report and progress dashboard are coming in the next milestone.
-        </p>
-      </div>
-    </div>
-  )
+    );
 }

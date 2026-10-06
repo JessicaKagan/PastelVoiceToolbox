@@ -13,52 +13,52 @@
 //   catches wiring mistakes at runtime (fail-fast) instead of failing
 //   obscurely later.
 
-import { createContext, useContext, useState } from 'react'
-import type { ReactNode } from 'react'
+import { createContext, useContext, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { login as apiLogin, register as apiRegister } from '../api/auth'
-import { clearToken, getToken, setToken } from './token'
+import { login as apiLogin, register as apiRegister } from '../api/auth';
+import { clearToken, getToken, setToken } from './token';
 
 interface AuthContextValue {
-  token: string | null
-  login: (email: string, password: string) => Promise<void>
-  register: (email: string, password: string) => Promise<void>
-  logout: () => void
+    token: string | null;
+    login: (email: string, password: string) => Promise<void>;
+    register: (email: string, password: string) => Promise<void>;
+    logout: () => void;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null)
+const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setTokenState] = useState<string | null>(getToken())
+    const [token, setTokenState] = useState<string | null>(getToken());
 
-  const login = async (email: string, password: string) => {
-    const response = await apiLogin(email, password)
-    setToken(response.access_token)
-    setTokenState(response.access_token)
-  }
+    const login = async (email: string, password: string) => {
+        const response = await apiLogin(email, password);
+        setToken(response.access_token);
+        setTokenState(response.access_token);
+    };
 
-  const register = async (email: string, password: string) => {
-    const response = await apiRegister(email, password)
-    setToken(response.access_token)
-    setTokenState(response.access_token)
-  }
+    const register = async (email: string, password: string) => {
+        const response = await apiRegister(email, password);
+        setToken(response.access_token);
+        setTokenState(response.access_token);
+    };
 
-  const logout = () => {
-    clearToken()
-    setTokenState(null)
-  }
+    const logout = () => {
+        clearToken();
+        setTokenState(null);
+    };
 
-  return (
-    <AuthContext.Provider value={{ token, login, register, logout }}>
-      {children}
-    </AuthContext.Provider>
-  )
+    return (
+        <AuthContext.Provider value={{ token, login, register, logout }}>
+            {children}
+        </AuthContext.Provider>
+    );
 }
 
 export function useAuth(): AuthContextValue {
-  const context = useContext(AuthContext)
-  if (context === null) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
-  return context
+    const context = useContext(AuthContext);
+    if (context === null) {
+        throw new Error('useAuth must be used within an AuthProvider');
+    }
+    return context;
 }
