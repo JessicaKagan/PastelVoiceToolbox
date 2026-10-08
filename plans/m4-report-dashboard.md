@@ -90,7 +90,7 @@ GET /api/sessions/{id}/contour?recording_id=5
 
 - `resonance_trend` config gains a `direction` field: `{"direction": "brighter" | "darker"}`.
 - The trend shape scores the tracked feature's change **in the configured direction**; movement the wrong way scores 0 (not the magnitude).
-- **Design note (resolve at implementation):** v1 tracks `f1_a` only (M2 simplification). "Brighter resonance" is F2-driven — the direction config should apply to `f2_a` for brightness. Decide: switch the goal's trend feature to `f2_a`, or make the tracked feature part of the config. Update M2 tests accordingly.
+- **DECIDED (2026-10-08):** the tracked feature switches from `f1_a` to **`f2_a`** — F2 is the primary perceived-brightness cue (F1 tracks vowel height, not brightness). The goal type already requires f1_a/f2_a/f3_a, so all three remain extracted and charted; only the *score* becomes F2-based. `"brighter"` = F2 up, `"darker"` = F2 down. Update M2 tests that feed `f1_a` to the trend goal to use `f2_a`.
 - Update `goals/types.py`, `db/seed.py` (config_schema), `goals/shapes.py` (trend shape), and tests.
 
 ### 4.4 Tests

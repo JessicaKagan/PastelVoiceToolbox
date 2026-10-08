@@ -34,7 +34,7 @@
 | **Formant ceiling per user group** | `maximum_formant` default 5500 Hz; transmasculine users may need ~5000 Hz for reliable F3. Override mechanism exists. | M1 §10 |
 | **Pitch floor per user group** | 75 Hz default may miss very low voices; consider 50 Hz for transmasculine users. Override mechanism exists. | M1 §10 |
 | **/i/ required or optional** | M1 implements it; the session-flow question (required vs. optional) is unresolved. | M1 §10, spec §14 |
-| **Directional resonance targets** | Trend scoring is direction-agnostic in v1; direction becomes config when directional resonance targets exist. | M2 §12 |
+| **Multi-feature resonance model** | M4 adds a single-feature direction config to `resonance_trend` (tracks f2_a, brighter = F2 up). Future extension: a proper brightness model scoring a weighted F1/F2/F3 shift (new goal type or enhanced config), plus making the tracked feature + direction configurable per component (useful for singers' formant tuning). Fits the pluggable GoalType registry. | M2 §12, M4 §4.3 |
 | **Gaussian decay option** | Directional scoring uses linear decay; Gaussian noted as a future option if users want smoother falloff. | M2 §12 |
 
 ---
