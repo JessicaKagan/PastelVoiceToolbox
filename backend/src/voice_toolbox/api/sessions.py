@@ -10,6 +10,7 @@ import tempfile
 import uuid
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 from fastapi import (
@@ -250,14 +251,24 @@ def _extract_f0_contour(audio_bytes: bytes, suffix: str) -> tuple[list[float], l
         path.unlink(missing_ok=True)
 
 
+# Contour extractors, keyed by feature id. A contour is a time series of some
+# feature (F0, formants, intensity...); the endpoint is generic and the
+# extractor registry is the seam for new contour types (M4 review). Only f0
+# is registered in M4; formant/intensity contours are future additions.
+CONTOUR_EXTRACTORS: dict[str, Callable[[bytes, str], tuple[list[float], list[float]]]] = {
+    "f0": _extract_f0_contour,
+}
+
+
 @router.get("/sessions/{session_id}/contour")
 def get_contour(
     session_id: int,
     recording_id: int,
+    feature: str = "f0",
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Per-frame F0 contour for one recording (M4 ticket §4.2).
+    """Per-frame contour for one feature of one recording (M4 ticket §4.2).
 
     Ownership is enforced on the session; the recording must belong to it.
     """
@@ -270,10 +281,21 @@ def get_contour(
     if recording is None:
         raise HTTPException(status_code=404, detail="Recording not found")
 
+    extractor = CONTOUR_EXTRACTORS.get(feature)
+    if extractor is None:
+        raise HTTPException(
+            status_code=400, detail=f"Unsupported contour feature: {feature!r}"
+        )
+
     audio_bytes = get_storage().load(recording.audio_ref)
     suffix = Path(recording.audio_ref).suffix or ".wav"
-    times, f0 = _extract_f0_contour(audio_bytes, suffix)
-    return {"recording_id": recording.id, "times": times, "f0": f0}
+    times, values = extractor(audio_bytes, suffix)
+    return {
+        "recording_id": recording.id,
+        "feature": feature,
+        "times": times,
+        "values": values,
+    }
 
 
 @router.delete("/recordings/{recording_id}", status_code=status.HTTP_204_NO_CONTENT)

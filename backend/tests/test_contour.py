@@ -47,9 +47,20 @@ class TestContour:
         assert response.status_code == 200
         body = response.json()
         assert body["recording_id"] == recording_id
-        assert len(body["times"]) == len(body["f0"]) > 0
+        assert body["feature"] == "f0"
+        assert len(body["times"]) == len(body["values"]) > 0
         # A 200 Hz sine → voiced frames near 200 Hz.
-        assert 190.0 < body["f0"][0] < 210.0
+        assert 190.0 < body["values"][0] < 210.0
+
+    def test_contour_rejects_unsupported_feature(self, client, auth_headers, sine_wav):
+        headers = auth_headers()
+        session_id, recording_id = _analyzed_session_with_recording(client, headers, sine_wav)
+
+        response = client.get(
+            f"/api/sessions/{session_id}/contour?recording_id={recording_id}&feature=formant",
+            headers=headers,
+        )
+        assert response.status_code == 400
 
     def test_contour_recording_not_in_session_404(self, client, auth_headers, sine_wav):
         headers = auth_headers()
