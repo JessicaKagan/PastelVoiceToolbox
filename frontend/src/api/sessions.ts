@@ -1,4 +1,4 @@
-// Session API calls (M3 ticket §9).
+// Session API calls (M3 ticket §9, M4 ticket §4.2).
 //
 // DESIGN NOTES
 // ------------
@@ -8,6 +8,10 @@
 // - `submitRatings` sends the comfort Likert value under the `self_rating`
 //   key, matching the backend's free-form dict storage (test_sessions.py uses
 //   the same shape).
+// - `getReport` + `getContour` back the M4 report screen: the report has
+//   aggregated features + quality. For MVP, the contour is the per-frame F0 for one
+//   recording, fetched on demand. When new contours are added, we'll remove the default
+//   feature fallback.
 
 import { api } from './client';
 
@@ -47,4 +51,39 @@ export function submitRatings(
 
 export function triggerAnalysis(sessionId: number): Promise<Session> {
     return api.post<Session>(`/sessions/${sessionId}/analyze`);
+}
+
+export interface ReportRecording {
+    id: number;
+    stimulus_id: number;
+    quality: Record<string, unknown>;
+    features: Record<string, number> | null;
+    extractor_version: string | null;
+}
+
+export interface SessionReport {
+    session_id: number;
+    status: string;
+    recordings: ReportRecording[];
+}
+
+export interface Contour {
+    recording_id: number;
+    feature: string;
+    times: number[];
+    values: number[];
+}
+
+export function getReport(sessionId: number): Promise<SessionReport> {
+    return api.get<SessionReport>(`/sessions/${sessionId}/report`);
+}
+
+export function getContour(
+    sessionId: number,
+    recordingId: number,
+    feature = 'f0',
+): Promise<Contour> {
+    return api.get<Contour>(
+        `/sessions/${sessionId}/contour?recording_id=${recordingId}&feature=${feature}`,
+    );
 }
