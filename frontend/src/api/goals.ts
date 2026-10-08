@@ -1,11 +1,13 @@
-// Goal API calls (M3 ticket §8).
+// Goal API calls (M3 ticket §8, M4 ticket §5.4).
 //
 // DESIGN NOTES
 // ------------
 // - `listGoals` drives onboarding state (has the user created a goal yet?) and
-//   will drive the M4 dashboard.
+//   the M4 dashboard.
 // - `createGoal` mirrors the backend `CreateGoalRequest` shape exactly: name,
 //   composition strategy, and components. The wizard builds this payload.
+// - The M4 goal management screen uses `updateGoalComponent` / `removeGoalComponent`
+//   (backend CRUD) and `reBaseline` (POST /goals/{id}/baseline).
 
 import { api } from './client';
 
@@ -41,4 +43,26 @@ export function listGoals(): Promise<Goal[]> {
 
 export function createGoal(input: CreateGoalInput): Promise<Goal> {
     return api.post<Goal>('/goals', input);
+}
+
+export interface UpdateGoalComponentInput {
+    goal_type: string;
+    config: Record<string, unknown>;
+    weight: number;
+}
+
+export function updateGoalComponent(
+    goalId: number,
+    componentId: number,
+    input: UpdateGoalComponentInput,
+): Promise<GoalComponent> {
+    return api.patch<GoalComponent>(`/goals/${goalId}/components/${componentId}`, input);
+}
+
+export function removeGoalComponent(goalId: number, componentId: number): Promise<void> {
+    return api.delete<void>(`/goals/${goalId}/components/${componentId}`);
+}
+
+export function reBaseline(goalId: number): Promise<Goal> {
+    return api.post<Goal>(`/goals/${goalId}/baseline`);
 }
