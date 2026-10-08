@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -28,6 +29,7 @@ from voice_toolbox.config import settings
 from voice_toolbox.db.base import get_db
 from voice_toolbox.db.models import Recording, Session as VoiceSession
 from voice_toolbox.db.models import Stimulus, User
+from voice_toolbox.features.pitch import DEFAULT_PITCH_PARAMS
 from voice_toolbox.storage import get_storage
 from voice_toolbox.workers.analysis import run_analysis
 
@@ -215,6 +217,63 @@ def get_report(
             }
         )
     return {"session_id": session.id, "status": session.status, "recordings": recordings}
+
+
+def _extract_f0_contour(audio_bytes: bytes, suffix: str) -> tuple[list[float], list[float]]:
+    """Extract the voiced-frame F0 contour (times, Hz) from audio bytes.
+
+    On-demand extraction (M4 ticket §4.2): the contour is not stored — it is
+    recomputed from the stored FLAC when the report screen requests it. Uses
+    the same pitch parameters as the M1 feature extractors so the contour
+    matches the aggregated f0_mean_sustained value.
+    """
+    import parselmouth
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp_file:
+        temp_file.write(audio_bytes)
+        path = Path(temp_file.name)
+    try:
+        sound = parselmouth.Sound(str(path))
+        pitch = sound.to_pitch_ac(
+            time_step=DEFAULT_PITCH_PARAMS["time_step"],
+            pitch_floor=DEFAULT_PITCH_PARAMS["pitch_floor"],
+            pitch_ceiling=DEFAULT_PITCH_PARAMS["pitch_ceiling"],
+        )
+        times = pitch.xs()
+        frequencies = pitch.selected_array["frequency"]
+        voiced = frequencies > 0.0
+        return (
+            [float(t) for t in times[voiced]],
+            [float(f) for f in frequencies[voiced]],
+        )
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@router.get("/sessions/{session_id}/contour")
+def get_contour(
+    session_id: int,
+    recording_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Per-frame F0 contour for one recording (M4 ticket §4.2).
+
+    Ownership is enforced on the session; the recording must belong to it.
+    """
+    session = _get_owned_session(session_id, current_user, db)
+    recording = (
+        db.query(Recording)
+        .filter(Recording.id == recording_id, Recording.session_id == session.id)
+        .first()
+    )
+    if recording is None:
+        raise HTTPException(status_code=404, detail="Recording not found")
+
+    audio_bytes = get_storage().load(recording.audio_ref)
+    suffix = Path(recording.audio_ref).suffix or ".wav"
+    times, f0 = _extract_f0_contour(audio_bytes, suffix)
+    return {"recording_id": recording.id, "times": times, "f0": f0}
 
 
 @router.delete("/recordings/{recording_id}", status_code=status.HTTP_204_NO_CONTENT)
