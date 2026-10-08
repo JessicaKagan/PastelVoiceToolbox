@@ -89,15 +89,26 @@ GOAL_TYPES: dict[str, GoalType] = {
         },
         progress_function=_make_directional("f0_mean_sustained"),
     ),
+    # resonance_trend tracks f2_a (F2 is the perceived-brightness cue; F1
+    # tracks vowel height) with a direction config: "brighter" = F2 up,
+    # "darker" = F2 down (M4 ticket §4.3). All three formants remain required
+    # so the dashboard can chart F1/F2/F3; only the score uses F2.
     "resonance_trend": GoalType(
         name="resonance_trend",
         progress_shape="trend",
         required_features=["f1_a", "f2_a", "f3_a"],
         config_schema={
             "type": "object",
-            "properties": {"full_progress_delta": {"type": "number", "default": 50.0}},
+            "properties": {
+                "full_progress_delta": {"type": "number", "default": 50.0},
+                "direction": {
+                    "type": "string",
+                    "enum": ["brighter", "darker"],
+                    "default": "brighter",
+                },
+            },
         },
-        progress_function=_make_trend("f1_a"),
+        progress_function=_make_trend("f2_a"),
     ),
 }
 

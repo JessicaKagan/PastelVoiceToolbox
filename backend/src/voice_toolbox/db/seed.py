@@ -39,7 +39,14 @@ GOAL_TYPES = [
         "required_features": ["f1_a", "f2_a", "f3_a"],
         "config_schema": {
             "type": "object",
-            "properties": {"full_progress_delta": {"type": "number", "default": 50.0}},
+            "properties": {
+                "full_progress_delta": {"type": "number", "default": 50.0},
+                "direction": {
+                    "type": "string",
+                    "enum": ["brighter", "darker"],
+                    "default": "brighter",
+                },
+            },
         },
     },
 ]

@@ -59,10 +59,13 @@ def trend(
     feature_vectors: list[FeatureVector],
     baseline_feature_vectors: list[FeatureVector] | None,
 ) -> float:
-    """Score magnitude of change from baseline, normalized.
+    """Score magnitude of change from baseline in the configured direction.
 
-    Config: optional ``full_progress_delta`` (default 50). Direction-agnostic
-    in v1. Returns 0.0 if no baseline exists yet or the feature is missing.
+    Config: optional ``full_progress_delta`` (default 50), optional
+    ``direction`` ("brighter" | "darker", default "brighter"). "brighter"
+    scores increases in the feature (F2 up = brighter resonance); "darker"
+    scores decreases. Movement the wrong way scores 0.0 (M4 ticket §4.3).
+    Returns 0.0 if no baseline exists yet or the feature is missing.
     """
     if baseline_feature_vectors is None:
         return 0.0
@@ -70,7 +73,11 @@ def trend(
     baseline = _feature_value(baseline_feature_vectors, feature_id)
     if current is None or baseline is None:
         return 0.0
-    delta = abs(current - baseline)
+    delta = current - baseline
+    if config.get("direction", "brighter") == "darker":
+        delta = -delta
+    if delta <= 0:
+        return 0.0
     full_delta = config.get("full_progress_delta", DEFAULT_FULL_PROGRESS_DELTA)
     return min(1.0, delta / full_delta)
 

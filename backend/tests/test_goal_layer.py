@@ -65,6 +65,24 @@ class TestTrend:
         baseline = [_vector({"f1": 700.0})]
         assert trend("f1", self.config, current, baseline) == 0.0
 
+    def test_wrong_direction_scores_zero(self):
+        # Default direction is "brighter" (feature up); a decrease scores 0.
+        current = [_vector({"f1": 650.0})]
+        baseline = [_vector({"f1": 700.0})]
+        assert trend("f1", self.config, current, baseline) == 0.0
+
+    def test_darker_direction_scores_decreases(self):
+        config = {"full_progress_delta": 50.0, "direction": "darker"}
+        current = [_vector({"f1": 650.0})]
+        baseline = [_vector({"f1": 700.0})]
+        assert trend("f1", config, current, baseline) == 1.0
+
+    def test_darker_wrong_direction_scores_zero(self):
+        config = {"full_progress_delta": 50.0, "direction": "darker"}
+        current = [_vector({"f1": 750.0})]
+        baseline = [_vector({"f1": 700.0})]
+        assert trend("f1", config, current, baseline) == 0.0
+
 
 class TestZone:
     """Zone shape: proximity to a perceptual middle (capability, no v1 type)."""
