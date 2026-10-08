@@ -1,12 +1,17 @@
-"""Dashboard route: composite progress data (spec §7.1, §6.1).
+"""Dashboard routes: composite progress data (spec §7.1, §6.1).
 
-Returns the user's goals with their latest progress (computed by the
-analysis worker) plus recent sessions with self-ratings for the dual-track
-overlay.
+- ``GET /dashboard``: the user's goals with latest progress plus recent
+  sessions with self-ratings (the dual-track summary).
+- ``GET /dashboard/trends``: per-session feature time series for the F0
+  gauge and resonance trend charts (M4 ticket §4.1). Kept separate so the
+  frontend can invalidate only the trends query after a new session.
 """
 
 from __future__ import annotations
 
+import math
+
+import numpy as np
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -16,6 +21,32 @@ from voice_toolbox.db.models import Goal, Session as VoiceSession
 from voice_toolbox.db.models import User
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
+
+# Features the v1 goals score against (f0_target + resonance_trend). The
+# trends endpoint returns these per analyzed session.
+TREND_FEATURES = ["f0_mean_sustained", "f1_a", "f2_a", "f3_a"]
+
+
+def _session_feature_medians(session: VoiceSession) -> dict[str, float]:
+    """Median of each trend feature across the session's recordings.
+
+    Mirrors the worker's median aggregation: a session's value for a feature
+    is the median over its recordings, ignoring NaN (missing) values.
+    """
+    values: dict[str, list[float]] = {feature_id: [] for feature_id in TREND_FEATURES}
+    for recording in session.recordings:
+        vector = recording.feature_vector
+        if vector is None:
+            continue
+        for feature_id in TREND_FEATURES:
+            value = vector.features.get(feature_id)
+            if value is not None and not math.isnan(value):
+                values[feature_id].append(value)
+    return {
+        feature_id: float(np.median(feature_values))
+        for feature_id, feature_values in values.items()
+        if feature_values
+    }
 
 
 @router.get("")
@@ -57,4 +88,35 @@ def get_dashboard(
             }
             for session in sessions
         ],
+    }
+
+
+@router.get("/trends")
+def get_trends(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Per-session feature medians for analyzed sessions, oldest first.
+
+    Only ``analyzed`` sessions have feature vectors; pending/analyzing/failed
+    sessions are excluded (their features would be empty or partial).
+    """
+    sessions = (
+        db.query(VoiceSession)
+        .filter(
+            VoiceSession.user_id == current_user.id,
+            VoiceSession.status == "analyzed",
+        )
+        .order_by(VoiceSession.created_at)
+        .all()
+    )
+    return {
+        "sessions": [
+            {
+                "id": session.id,
+                "created_at": session.created_at.isoformat(),
+                "features": _session_feature_medians(session),
+            }
+            for session in sessions
+        ]
     }
