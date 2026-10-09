@@ -1,0 +1,221 @@
+// Session report screen (M4 ticket §5.2).
+//
+// DESIGN NOTES
+// ------------
+// - The report shows aggregated feature values (median across the session's
+//   trials, matching the backend's trends aggregation), the quality report,
+//   the pitch contour, and a comparison to the goal's baseline session.
+// - The baseline comparison is computed client-side (M4 decision): fetch the
+//   baseline session's report and diff per-feature medians. No backend change.
+// - The contour is fetched on demand for the first recording (all trials are
+//   the same /a/ stimulus, so the first is representative).
+
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router-dom';
+import {
+    CartesianGrid,
+    Line,
+    LineChart,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from 'recharts';
+
+import { getDashboard } from '../api/dashboard';
+import { getContour, getReport } from '../api/sessions';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { formatValue } from '../lib/format';
+import { medianFeatures } from '../lib/stats';
+
+const CHECK_LABELS: Record<string, string> = {
+    pass: 'text-emerald-600',
+    flag: 'text-amber-600',
+    reject: 'text-destructive',
+};
+
+export function ReportScreen() {
+    const { sessionId: sessionIdParam } = useParams();
+    const sessionId = Number(sessionIdParam);
+
+    const reportQuery = useQuery({
+        queryKey: ['report', sessionId],
+        queryFn: () => getReport(sessionId),
+    });
+    const dashboardQuery = useQuery({ queryKey: ['dashboard'], queryFn: getDashboard });
+
+    const baselineSessionId =
+        dashboardQuery.data?.goals.find((goal) => goal.baseline_session_id !== null)
+            ?.baseline_session_id ?? null;
+
+    const baselineQuery = useQuery({
+        queryKey: ['report', baselineSessionId],
+        queryFn: () => getReport(baselineSessionId as number),
+        enabled: baselineSessionId !== null && baselineSessionId !== sessionId,
+    });
+
+    const firstRecordingId = reportQuery.data?.recordings[0]?.id;
+    const contourQuery = useQuery({
+        queryKey: ['contour', sessionId, firstRecordingId],
+        queryFn: () => getContour(sessionId, firstRecordingId as number),
+        enabled: firstRecordingId !== undefined,
+    });
+
+    if (reportQuery.isLoading) {
+        return (
+            <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
+                Loading…
+            </div>
+        );
+    }
+    if (reportQuery.isError || !reportQuery.data) {
+        return (
+            <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                Couldn't load this session report.
+            </div>
+        );
+    }
+
+    const report = reportQuery.data;
+    const currentFeatures = medianFeatures(report.recordings);
+    const baselineFeatures = baselineQuery.data
+        ? medianFeatures(baselineQuery.data.recordings)
+        : null;
+    const contourData = contourQuery.data
+        ? contourQuery.data.times.map((time, index) => ({
+              time,
+              f0: contourQuery.data.values[index],
+          }))
+        : [];
+
+    return (
+        <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-4">
+            <div className="flex items-center justify-between">
+                <div>
+                    <h1 className="text-2xl font-semibold">Session report</h1>
+                    <p className="text-sm text-muted-foreground">
+                        Session #{report.session_id} · {report.status}
+                    </p>
+                </div>
+                <Button asChild variant="outline">
+                    <Link to="/dashboard">Back to dashboard</Link>
+                </Button>
+            </div>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Quality</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4">
+                    {report.recordings.map((recording, index) => {
+                        const checks = (recording.quality.checks ?? {}) as Record<string, string>;
+                        return (
+                            <div key={recording.id} className="flex flex-col gap-1">
+                                <p className="text-sm font-medium">Trial {index + 1}</p>
+                                <div className="flex flex-wrap gap-3 text-sm">
+                                    {Object.entries(checks).map(([checkName, result]) => (
+                                        <span
+                                            key={checkName}
+                                            className={CHECK_LABELS[result] ?? 'text-muted-foreground'}
+                                        >
+                                            {checkName}: {result}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Measurements</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="text-left text-muted-foreground">
+                                <th className="pb-2 font-medium">Feature</th>
+                                <th className="pb-2 font-medium">This session</th>
+                                {baselineFeatures && (
+                                    <>
+                                        <th className="pb-2 font-medium">Baseline</th>
+                                        <th className="pb-2 font-medium">Change</th>
+                                    </>
+                                )}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {Object.entries(currentFeatures).map(([featureId, value]) => {
+                                const baselineValue = baselineFeatures?.[featureId];
+                                const delta =
+                                    baselineValue !== undefined ? value - baselineValue : null;
+                                return (
+                                    <tr key={featureId} className="border-t">
+                                        <td className="py-2">{featureId}</td>
+                                        <td className="py-2">{formatValue(value)}</td>
+                                        {baselineFeatures && (
+                                            <>
+                                                <td className="py-2">
+                                                    {baselineValue !== undefined
+                                                        ? formatValue(baselineValue)
+                                                        : '—'}
+                                                </td>
+                                                <td className="py-2">
+                                                    {delta !== null
+                                                        ? `${delta >= 0 ? '+' : ''}${formatValue(delta)}`
+                                                        : '—'}
+                                                </td>
+                                            </>
+                                        )}
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                    {!baselineFeatures && (
+                        <p className="mt-3 text-sm text-muted-foreground">
+                            No baseline session yet — this session becomes the baseline.
+                        </p>
+                    )}
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Pitch contour</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    {contourData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height={240}>
+                            <LineChart data={contourData}>
+                                <CartesianGrid strokeDasharray="3 3" />
+                                <XAxis
+                                    dataKey="time"
+                                    tickFormatter={(value: number) => `${value.toFixed(1)}s`}
+                                />
+                                <YAxis domain={['auto', 'auto']} unit=" Hz" />
+                                <Tooltip
+                                    formatter={(value) => [`${Number(value).toFixed(1)} Hz`, 'F0']}
+                                    labelFormatter={(label) => `${Number(label).toFixed(2)} s`}
+                                />
+                                <Line
+                                    type="monotone"
+                                    dataKey="f0"
+                                    stroke="var(--primary)"
+                                    dot={false}
+                                />
+                            </LineChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            {contourQuery.isLoading ? 'Loading contour…' : 'No contour available.'}
+                        </p>
+                    )}
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
