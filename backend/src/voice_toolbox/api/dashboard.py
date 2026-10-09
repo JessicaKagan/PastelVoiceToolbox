@@ -76,6 +76,18 @@ def get_dashboard(
                 "status": goal.status,
                 "baseline_session_id": goal.baseline_session_id,
                 "last_progress": goal.composition.get("last_progress"),
+                # Components are included so the dashboard's F0 gauge can read
+                # the target range from the goal config (M4 §5.3) without a
+                # second goals fetch.
+                "components": [
+                    {
+                        "id": component.id,
+                        "goal_type": component.goal_type,
+                        "config": component.config,
+                        "weight": component.weight,
+                    }
+                    for component in goal.components
+                ],
             }
             for goal in goals
         ],
@@ -100,6 +112,10 @@ def get_trends(
 
     Only ``analyzed`` sessions have feature vectors; pending/analyzing/failed
     sessions are excluded (their features would be empty or partial).
+
+    As of M4, these are consumed in the dashboard screen 
+    (``frontend\src\dashboard\DashboardScreen.tsx``) to generate charts, 
+    so we return detailed ``features`` data that isn't required for a high level summary.
     """
     sessions = (
         db.query(VoiceSession)

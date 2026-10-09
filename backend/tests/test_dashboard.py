@@ -90,3 +90,27 @@ class TestDashboardSummary:
         assert "sessions" in body
         assert len(body["sessions"]) == 1
         assert body["sessions"][0]["status"] == "analyzed"
+
+    def test_summary_goals_include_components(self, client, auth_headers):
+        headers = auth_headers()
+        client.post(
+            "/api/goals",
+            headers=headers,
+            json={
+                "name": "Raise pitch",
+                "composition": {"strategy": "weighted_sum"},
+                "components": [
+                    {
+                        "goal_type": "f0_target",
+                        "config": {"target_f0_range": [180, 220]},
+                        "weight": 1.0,
+                    }
+                ],
+            },
+        )
+
+        response = client.get("/api/dashboard", headers=headers)
+        goals = response.json()["goals"]
+        assert len(goals) == 1
+        assert goals[0]["components"][0]["goal_type"] == "f0_target"
+        assert goals[0]["components"][0]["config"]["target_f0_range"] == [180, 220]
