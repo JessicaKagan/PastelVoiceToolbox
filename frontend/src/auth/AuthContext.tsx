@@ -12,11 +12,17 @@
 // - `useAuth` throws outside the provider — a common React pattern that
 //   catches wiring mistakes at runtime (fail-fast) instead of failing
 //   obscurely later.
+// - Session expiry (M4 ticket §5.5): the provider registers an unauthorized
+//   handler with the API client. On a 401 with a token attached, the client
+//   calls it; the provider clears the token and redirects to /login with an
+//   "expired" flag so the login screen can explain what happened.
 
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { login as apiLogin, register as apiRegister } from '../api/auth';
+import { setUnauthorizedHandler } from '../api/client';
 import { clearToken, getToken, setToken } from './token';
 
 interface AuthContextValue {
@@ -29,7 +35,17 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+    const navigate = useNavigate();
     const [token, setTokenState] = useState<string | null>(getToken());
+
+    useEffect(() => {
+        setUnauthorizedHandler(() => {
+            clearToken();
+            setTokenState(null);
+            navigate('/login?expired=1');
+        });
+        return () => setUnauthorizedHandler(null);
+    }, [navigate]);
 
     const login = async (email: string, password: string) => {
         const response = await apiLogin(email, password);

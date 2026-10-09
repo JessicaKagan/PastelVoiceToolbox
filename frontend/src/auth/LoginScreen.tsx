@@ -17,7 +17,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 
 import { ApiError } from '../api/client';
@@ -44,6 +44,9 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 export function LoginScreen() {
     const { login } = useAuth();
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    // Set by AuthContext when a 401 expires the session (M4 ticket §5.5).
+    const sessionExpired = searchParams.get('expired') === '1';
     const [formError, setFormError] = useState<string | null>(null);
 
     const {
@@ -82,6 +85,16 @@ export function LoginScreen() {
                         className="flex flex-col gap-4"
                         noValidate
                     >
+                        {sessionExpired && (
+                            <p
+                                role="alert"
+                                aria-live="polite"
+                                className="text-sm text-destructive"
+                            >
+                                Your session expired. Please log in again.
+                            </p>
+                        )}
+
                         <div className="flex flex-col gap-2">
                             <Label htmlFor="email">Email</Label>
                             <Input

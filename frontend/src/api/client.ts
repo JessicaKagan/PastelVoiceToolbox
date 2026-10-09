@@ -1,5 +1,5 @@
 // API client: a thin fetch wrapper that attaches the JWT and surfaces errors.
-// All API calls go through here (M3 ticket §7).
+// All API calls go through here (M3 ticket §7, M4 ticket §5.5).
 //
 // DESIGN NOTES
 // ------------
@@ -11,10 +11,29 @@
 //   status text.
 // - 204 responses (delete) return `undefined` rather than trying to parse a
 //   JSON body that doesn't exist.
+// - Session expiry (M4): a 401 on a request that carried a token means the
+//   token is invalid/expired. The registered handler (set by AuthContext)
+//   clears the token and redirects to /login. A 401 WITHOUT a token (e.g., a
+//   failed login attempt) is bad credentials, not an expired session — the
+//   handler must NOT fire.
+// - WHY a callback (M4 review): the client is a plain module, not a React
+//   component — it cannot call useAuth() or useNavigate(). The callback is
+//   the minimal seam: the client stays transport-only (it detects the 401 and
+//   delegates the *reaction*), and whoever registers the handler (AuthContext,
+//   which has both auth state and router access) owns clearing the token and
+//   redirecting. Alternatives rejected: importing the router into the client
+//   would couple a plain module to routing; a global event would be more
+//   indirect and harder to test. The callback is explicit and testable.
 
 import { getToken } from '../auth/token';
 
 const BASE_URL = '/api';
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+    unauthorizedHandler = handler;
+}
 
 export class ApiError extends Error {
     status: number;
@@ -41,6 +60,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
 
     if (!response.ok) {
+        if (response.status === 401 && token) {
+            unauthorizedHandler?.();
+        }
         let detail = response.statusText;
         try {
             const body = await response.json();

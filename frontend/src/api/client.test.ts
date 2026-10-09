@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setToken } from '../auth/token';
-import { api } from './client';
+import { api, setUnauthorizedHandler } from './client';
 
 function jsonResponse(status: number, body: unknown, statusText = '') {
     return {
@@ -18,6 +18,7 @@ function jsonResponse(status: number, body: unknown, statusText = '') {
 describe('api client', () => {
     beforeEach(() => {
         localStorage.clear();
+        setUnauthorizedHandler(null);
     });
 
     afterEach(() => {
@@ -90,5 +91,39 @@ describe('api client', () => {
         );
 
         await expect(api.delete('/recordings/1')).resolves.toBeUndefined();
+    });
+
+    it('fires the unauthorized handler on a 401 with a token attached', async () => {
+        setToken('expired-jwt');
+        const handler = vi.fn();
+        setUnauthorizedHandler(handler);
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValue(
+                    jsonResponse(401, { detail: 'Invalid or expired token' }, 'Unauthorized'),
+                ),
+        );
+
+        await expect(api.get('/goals')).rejects.toThrow();
+        expect(handler).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fire the unauthorized handler on a 401 without a token', async () => {
+        // A failed login attempt is bad credentials, not an expired session.
+        const handler = vi.fn();
+        setUnauthorizedHandler(handler);
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValue(
+                    jsonResponse(401, { detail: 'Invalid credentials' }, 'Unauthorized'),
+                ),
+        );
+
+        await expect(api.post('/auth/login', {})).rejects.toThrow();
+        expect(handler).not.toHaveBeenCalled();
     });
 });
