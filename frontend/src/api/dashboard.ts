@@ -8,6 +8,7 @@
 //   (scoped TanStack Query invalidation).
 
 import { api } from './client';
+import type { GoalComponent } from './goals';
 
 export interface DashboardGoal {
     id: number;
@@ -15,6 +16,7 @@ export interface DashboardGoal {
     status: string;
     baseline_session_id: number | null;
     last_progress: { components: Record<string, number>; overall: number } | null;
+    components: GoalComponent[];
 }
 
 export interface DashboardSession {
