@@ -10,6 +10,20 @@
 //   rather than importing an API type, so it stays decoupled from the
 //   transport layer.
 
+/** Clamp a value to the inclusive [min, max] range. */
+export function clamp(value: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Normalize a value to 0–1 within [min, max], clamped. Used for gauge
+ * positions (e.g., where a measured F0 sits on a fixed Hz scale).
+ */
+export function normalize(value: number, min: number, max: number): number {
+    if (max === min) return 0;
+    return clamp((value - min) / (max - min), 0, 1);
+}
+
 /** Root mean square of a numeric sequence (e.g., audio samples). */
 export function rms(values: ArrayLike<number>): number {
     let sumOfSquares = 0;

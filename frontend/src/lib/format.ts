@@ -10,3 +10,11 @@
 export function formatValue(value: number): string {
     return Number.isInteger(value) ? value.toString() : value.toFixed(1);
 }
+
+/** Format an ISO timestamp as a short local date (e.g., "Oct 9"). */
+export function formatDate(isoTimestamp: string): string {
+    return new Date(isoTimestamp).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+    });
+}
