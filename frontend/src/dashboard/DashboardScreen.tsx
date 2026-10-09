@@ -27,6 +27,7 @@ import {
 import { getDashboard, getTrends } from '../api/dashboard';
 import type { DashboardGoal } from '../api/dashboard';
 import { reBaseline } from '../api/goals';
+import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { formatDate, formatValue } from '../lib/format';
@@ -75,6 +76,7 @@ function F0Gauge({ goal, currentF0 }: { goal: DashboardGoal; currentF0: number |
 }
 
 export function DashboardScreen() {
+    const { logout } = useAuth();
     const queryClient = useQueryClient();
     const dashboardQuery = useQuery({ queryKey: ['dashboard'], queryFn: getDashboard });
     const trendsQuery = useQuery({ queryKey: ['trends'], queryFn: getTrends });
@@ -139,6 +141,9 @@ export function DashboardScreen() {
                     </Button>
                     <Button asChild>
                         <Link to="/session">Start a session</Link>
+                    </Button>
+                    <Button variant="outline" onClick={logout}>
+                        Log out
                     </Button>
                 </div>
             </div>

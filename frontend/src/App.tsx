@@ -1,16 +1,17 @@
-// App shell: routing + auth provider (M3 ticket §5, §7).
+// App shell: routing + auth provider (M3 ticket §5, §7; M4 ticket §5.6).
 //
 // DESIGN NOTES
 // ------------
 // - `AuthProvider` wraps the routes so every screen can call `useAuth()`
 //   without prop drilling.
 // - Guards (auth/guards.tsx) keep route groups honest: `PublicOnly` for the
-//   auth screens, `RequireAuth` for onboarding and the session flow. App.tsx
-//   is pure route composition.
+//   auth screens, `RequireAuth` for onboarding, the session flow, and the M4
+//   reporting screens. App.tsx is pure route composition.
 // - The logged-in home screen reads onboarding state (consent + goal) via
 //   TanStack Query and points the user at /onboarding until both are done,
-//   then at /session to practice.
+//   then redirects to the dashboard (the M4 home).
 
+import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 
@@ -23,6 +24,25 @@ import { RegisterScreen } from './auth/RegisterScreen';
 import { Button } from './components/ui/button';
 import { OnboardingFlow } from './onboarding/OnboardingFlow';
 import { SessionFlow } from './session/SessionFlow';
+
+// The M4 reporting screens are code-split: Recharts is heavy, and these
+// screens aren't needed until a user has completed a session. They load on
+// first visit, keeping the initial bundle small.
+const DashboardScreen = lazy(() =>
+    import('./dashboard/DashboardScreen').then((module) => ({
+        default: module.DashboardScreen,
+    })),
+);
+const ReportScreen = lazy(() =>
+    import('./report/ReportScreen').then((module) => ({
+        default: module.ReportScreen,
+    })),
+);
+const GoalManagementScreen = lazy(() =>
+    import('./goals/GoalManagementScreen').then((module) => ({
+        default: module.GoalManagementScreen,
+    })),
+);
 
 function AuthedHome() {
     const { logout } = useAuth();
@@ -50,21 +70,13 @@ function AuthedHome() {
                     </Button>
                 </>
             ) : (
-                <>
-                    <div>
-                        <h1 className="text-2xl font-semibold">You're all set</h1>
-                        <p className="mt-2 text-muted-foreground">
-                            Your goal is ready. Time to practice.
-                        </p>
-                    </div>
-                    <Button asChild>
-                        <Link to="/session">Start a practice session</Link>
-                    </Button>
-                </>
+                <Navigate to="/dashboard" replace />
             )}
-            <Button variant="outline" onClick={logout}>
-                Log out
-            </Button>
+            {!loading && needsOnboarding && (
+                <Button variant="outline" onClick={logout}>
+                    Log out
+                </Button>
+            )}
         </div>
     );
 }
@@ -99,18 +111,29 @@ function HomeScreen() {
 export default function App() {
     return (
         <AuthProvider>
-            <Routes>
-                <Route path="/" element={<HomeScreen />} />
-                <Route element={<PublicOnly />}>
-                    <Route path="/login" element={<LoginScreen />} />
-                    <Route path="/register" element={<RegisterScreen />} />
-                </Route>
-                <Route element={<RequireAuth />}>
-                    <Route path="/onboarding" element={<OnboardingFlow />} />
-                    <Route path="/session" element={<SessionFlow />} />
-                </Route>
-                <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            <Suspense
+                fallback={
+                    <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
+                        Loading…
+                    </div>
+                }
+            >
+                <Routes>
+                    <Route path="/" element={<HomeScreen />} />
+                    <Route element={<PublicOnly />}>
+                        <Route path="/login" element={<LoginScreen />} />
+                        <Route path="/register" element={<RegisterScreen />} />
+                    </Route>
+                    <Route element={<RequireAuth />}>
+                        <Route path="/onboarding" element={<OnboardingFlow />} />
+                        <Route path="/session" element={<SessionFlow />} />
+                        <Route path="/dashboard" element={<DashboardScreen />} />
+                        <Route path="/sessions/:sessionId/report" element={<ReportScreen />} />
+                        <Route path="/goals" element={<GoalManagementScreen />} />
+                    </Route>
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+            </Suspense>
         </AuthProvider>
     );
 }
