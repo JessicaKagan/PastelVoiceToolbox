@@ -23,6 +23,7 @@ import type { Recorder } from '../audio/capture';
 import { encodeWav } from '../audio/wav';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { rms } from '../lib/stats';
 import { SelfRating } from './SelfRating';
 
 const TRIAL_COUNT = 3;
@@ -32,14 +33,6 @@ const MIN_DURATION_SECONDS = 1.5;
 const MIN_RMS = 0.01;
 
 type Phase = 'mic' | 'trials' | 'rating' | 'analyzing' | 'done';
-
-function computeRms(samples: Float32Array): number {
-    let sumOfSquares = 0;
-    for (let i = 0; i < samples.length; i++) {
-        sumOfSquares += samples[i] * samples[i];
-    }
-    return Math.sqrt(sumOfSquares / samples.length);
-}
 
 export function SessionFlow() {
     const [phase, setPhase] = useState<Phase>('mic');
@@ -113,7 +106,7 @@ export function SessionFlow() {
             );
             return;
         }
-        if (computeRms(result.samples) < MIN_RMS) {
+        if (rms(result.samples) < MIN_RMS) {
             setFlowError('The recording was too quiet. Please speak up and try again.');
             return;
         }
