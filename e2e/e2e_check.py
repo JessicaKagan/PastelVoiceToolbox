@@ -1,7 +1,7 @@
-"""M3 end-to-end smoke check: walk the full API flow through the Vite proxy.
+"""End-to-end smoke check: walk the full API flow through the Vite proxy.
 
-This is the baseline for future E2E tests (M3 e2e review). It exercises the
-exact contract the frontend depends on:
+This is the baseline for future E2E tests (added in M3, expanded in M4). 
+It exercises the exact contract the frontend depends on:
 
     register -> /users/me -> consent -> stimuli -> goal -> session -> upload
     (WAV) -> ratings -> analyze -> status poll
@@ -117,18 +117,25 @@ def main() -> None:
     check("stimulus set contains the /a/ vowel", a_stimulus is not None, stimuli)
     assert a_stimulus is not None  # narrows the type for the upload below
 
-    # 5. Create a goal (raise pitch -> f0_target)
+    # 5. Create a goal (raise pitch + brighten resonance)
     status, goal = request(
         "POST",
         "/goals",
         {
-            "name": "Raise pitch",
+            "name": "Raise pitch + brighten resonance",
             "composition": {"strategy": "weighted_sum"},
-            "components": [{"goal_type": "f0_target", "config": {"target_f0_range": [180, 220]}, "weight": 1}],
+            "components": [
+                {"goal_type": "f0_target", "config": {"target_f0_range": [180, 220]}, "weight": 1},
+                {"goal_type": "resonance_trend", "config": {"direction": "brighter"}, "weight": 1},
+            ],
         },
         token=token,
     )
-    check("goal created with f0_target component", status == 201 and goal["components"][0]["goal_type"] == "f0_target", goal)
+    check(
+        "goal created with f0_target + resonance_trend components",
+        status == 201 and len(goal["components"]) == 2,
+        goal,
+    )
 
     # 6. Create a session
     status, session = request("POST", "/sessions", {"stimulus_set_version": 1}, token=token)
@@ -169,6 +176,60 @@ def main() -> None:
             analyzed = True
             break
     check("session reaches analyzed", analyzed, session)
+
+    # 11. Dashboard summary includes goal components (M4)
+    status, dashboard = request("GET", "/dashboard", token=token)
+    check(
+        "dashboard returns goals with components",
+        status == 200 and len(dashboard["goals"][0]["components"]) == 2,
+        dashboard,
+    )
+
+    # 12. Trends returns the analyzed session's feature medians (M4)
+    status, trends = request("GET", "/dashboard/trends", token=token)
+    check(
+        "trends returns the analyzed session with features",
+        status == 200
+        and len(trends["sessions"]) == 1
+        and "f0_mean_sustained" in trends["sessions"][0]["features"],
+        trends,
+    )
+
+    # 13. Contour returns per-frame F0 for a recording (M4)
+    status, contour = request(
+        "GET", f"/sessions/{session_id}/contour?recording_id={recording['id']}", token=token
+    )
+    check(
+        "contour returns per-frame F0",
+        status == 200
+        and contour["feature"] == "f0"
+        and len(contour["times"]) == len(contour["values"]) > 0,
+        contour,
+    )
+
+    # 14. Update a goal component (direction-aware resonance) (M4)
+    resonance_component = next(
+        component for component in goal["components"] if component["goal_type"] == "resonance_trend"
+    )
+    status, updated = request(
+        "PATCH",
+        f"/goals/{goal['id']}/components/{resonance_component['id']}",
+        {"goal_type": "resonance_trend", "config": {"direction": "darker"}, "weight": 1},
+        token=token,
+    )
+    check(
+        "goal component update persists the direction",
+        status == 200 and updated["config"]["direction"] == "darker",
+        updated,
+    )
+
+    # 15. Re-baseline to the most recent analyzed session (M4)
+    status, rebaselined = request("POST", f"/goals/{goal['id']}/baseline", token=token)
+    check(
+        "re-baseline sets the baseline session",
+        status == 200 and rebaselined["baseline_session_id"] == session_id,
+        rebaselined,
+    )
 
     print("\nAll end-to-end checks passed.")
 
