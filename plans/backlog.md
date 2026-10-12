@@ -80,6 +80,7 @@
 | **AudioWorklet recorder** | M3 capture uses ScriptProcessorNode (deprecated but universally supported). AudioWorklet is the modern upgrade — lower latency, no main-thread processing. Post-M6; also relevant if real-time feedback (product backlog) lands. | M3 §9 (review) |
 | **Stimulus → UI kind registry** | DECIDED: map backend stimulus `kind` → prompt component via a registry (`{ vowel: VowelPrompt, sentence: SentencePrompt }`), mirroring the backend GoalType registry. M3 SessionFlow hardcodes the vowel prompt inline; extract `StimulusPrompt` + registry and make the trial loop generic before the sentence stimulus becomes active. | M3 §9 (review) |
 | **Recording level animation** | No visual feedback while recording. Expose an RMS level callback from `capture.ts`'s onaudioprocess and render a pulsing/level animation in SessionFlow. Supportive-UX win (reassures the user the mic hears them). Post-MVP polish. | M3 e2e (review) |
+| **Test hooks (data attributes) for existing components** | The M4 dashboard/report screens now expose `data-testid` + `data-*` attributes so tests assert on the data contract, not copy. The M3 screens (auth, onboarding, session flow) still assert on display text. Retrofit data attributes where possible and update those tests. | M4 §6 (review) |
 
 ---
 
