@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 
 import { ApiError } from '../api/client';
 import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
@@ -252,12 +253,22 @@ export function SessionFlow() {
     }
 
     return (
-        <div className="flex min-h-svh items-center justify-center p-4 text-center">
+        <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-4 text-center">
             <div>
                 <h1 className="text-2xl font-semibold">Session complete</h1>
                 <p className="mt-2 text-muted-foreground">
-                    Your report and progress dashboard are coming in the next milestone.
+                    Your measurements are ready to review.
                 </p>
+            </div>
+            <div className="flex gap-3">
+                {sessionId !== null && (
+                    <Button asChild>
+                        <Link to={`/sessions/${sessionId}/report`}>View report</Link>
+                    </Button>
+                )}
+                <Button asChild variant="outline">
+                    <Link to="/dashboard">Go to dashboard</Link>
+                </Button>
             </div>
         </div>
     );

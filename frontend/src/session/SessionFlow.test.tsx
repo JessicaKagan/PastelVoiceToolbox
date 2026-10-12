@@ -4,6 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
@@ -55,10 +56,13 @@ function makeRecorder(durationSeconds = 2) {
 
 function renderFlow() {
     const queryClient = new QueryClient();
+    // The done phase links to the report/dashboard, so a Router is required.
     render(
-        <QueryClientProvider client={queryClient}>
-            <SessionFlow />
-        </QueryClientProvider>,
+        <MemoryRouter>
+            <QueryClientProvider client={queryClient}>
+                <SessionFlow />
+            </QueryClientProvider>
+        </MemoryRouter>,
     );
 }
 
