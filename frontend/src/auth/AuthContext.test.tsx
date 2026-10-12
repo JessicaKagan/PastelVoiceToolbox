@@ -3,6 +3,7 @@
 
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { login, register } from '../api/auth';
@@ -29,6 +30,18 @@ function TestHarness() {
     );
 }
 
+function renderHarness() {
+    // AuthProvider calls useNavigate (M4 session-expiry UX), so it must be
+    // inside a Router in tests.
+    render(
+        <MemoryRouter>
+            <AuthProvider>
+                <TestHarness />
+            </AuthProvider>
+        </MemoryRouter>,
+    );
+}
+
 describe('AuthContext', () => {
     beforeEach(() => {
         localStorage.clear();
@@ -38,11 +51,7 @@ describe('AuthContext', () => {
     it('stores the token on login', async () => {
         mockLogin.mockResolvedValue({ access_token: 'jwt-1', token_type: 'bearer' });
         const user = userEvent.setup();
-        render(
-            <AuthProvider>
-                <TestHarness />
-            </AuthProvider>,
-        );
+        renderHarness();
 
         await user.click(screen.getByRole('button', { name: 'login' }));
 
@@ -53,11 +62,7 @@ describe('AuthContext', () => {
     it('stores the token on register', async () => {
         mockRegister.mockResolvedValue({ access_token: 'jwt-2', token_type: 'bearer' });
         const user = userEvent.setup();
-        render(
-            <AuthProvider>
-                <TestHarness />
-            </AuthProvider>,
-        );
+        renderHarness();
 
         await user.click(screen.getByRole('button', { name: 'register' }));
 
@@ -68,11 +73,7 @@ describe('AuthContext', () => {
     it('clears the token on logout', async () => {
         mockLogin.mockResolvedValue({ access_token: 'jwt-1', token_type: 'bearer' });
         const user = userEvent.setup();
-        render(
-            <AuthProvider>
-                <TestHarness />
-            </AuthProvider>,
-        );
+        renderHarness();
 
         await user.click(screen.getByRole('button', { name: 'login' }));
         await waitFor(() => expect(screen.getByTestId('token')).toHaveTextContent('jwt-1'));
