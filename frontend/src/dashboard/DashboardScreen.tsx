@@ -50,7 +50,15 @@ function F0Gauge({ goal, currentF0 }: { goal: DashboardGoal; currentF0: number |
         currentF0 !== null ? normalize(currentF0, GAUGE_MIN_HZ, GAUGE_MAX_HZ) * 100 : null;
 
     return (
-        <div className="flex flex-col gap-2">
+        // The data-* attributes expose the computed gauge geometry so tests
+        // can assert the math without depending on the display copy.
+        <div
+            className="flex flex-col gap-2"
+            data-testid="f0-gauge"
+            data-marker-left={markerLeft ?? ''}
+            data-band-left={bandLeft}
+            data-band-width={bandWidth}
+        >
             <div className="relative h-6 w-full rounded-full bg-muted">
                 <div
                     className="absolute inset-y-0 rounded-full bg-primary/20"
@@ -165,6 +173,8 @@ export function DashboardScreen() {
                         {dashboard.goals.map((goal) => (
                             <div
                                 key={goal.id}
+                                data-testid={`goal-${goal.id}`}
+                                data-progress={goal.last_progress?.overall ?? ''}
                                 className="flex items-center justify-between gap-4 border-b pb-3 last:border-b-0 last:pb-0"
                             >
                                 <div>
@@ -201,7 +211,7 @@ export function DashboardScreen() {
             )}
 
             {resonanceData.length > 0 && (
-                <Card>
+                <Card data-testid="resonance-chart">
                     <CardHeader>
                         <CardTitle>Resonance trends</CardTitle>
                     </CardHeader>
@@ -223,7 +233,7 @@ export function DashboardScreen() {
             )}
 
             {dualTrackData.length > 0 && (
-                <Card>
+                <Card data-testid="dual-track-chart">
                     <CardHeader>
                         <CardTitle>Objective vs. subjective</CardTitle>
                     </CardHeader>

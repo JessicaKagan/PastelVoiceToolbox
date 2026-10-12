@@ -103,7 +103,7 @@ export function ReportScreen() {
                 </Button>
             </div>
 
-            <Card>
+            <Card data-testid="report-quality">
                 <CardHeader>
                     <CardTitle>Quality</CardTitle>
                 </CardHeader>
@@ -111,7 +111,12 @@ export function ReportScreen() {
                     {report.recordings.map((recording, index) => {
                         const checks = (recording.quality.checks ?? {}) as Record<string, string>;
                         return (
-                            <div key={recording.id} className="flex flex-col gap-1">
+                            <div
+                                key={recording.id}
+                                data-testid={`quality-trial-${index}`}
+                                data-checks={JSON.stringify(checks)}
+                                className="flex flex-col gap-1"
+                            >
                                 <p className="text-sm font-medium">Trial {index + 1}</p>
                                 <div className="flex flex-wrap gap-3 text-sm">
                                     {Object.entries(checks).map(([checkName, result]) => (
@@ -129,7 +134,7 @@ export function ReportScreen() {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card data-testid="report-measurements">
                 <CardHeader>
                     <CardTitle>Measurements</CardTitle>
                 </CardHeader>
@@ -153,7 +158,17 @@ export function ReportScreen() {
                                 const delta =
                                     baselineValue !== undefined ? value - baselineValue : null;
                                 return (
-                                    <tr key={featureId} className="border-t">
+                                    <tr
+                                        key={featureId}
+                                        data-testid={`feature-${featureId}`}
+                                        data-value={formatValue(value)}
+                                        data-delta={
+                                            delta !== null
+                                                ? `${delta >= 0 ? '+' : ''}${formatValue(delta)}`
+                                                : ''
+                                        }
+                                        className="border-t"
+                                    >
                                         <td className="py-2">{featureId}</td>
                                         <td className="py-2">{formatValue(value)}</td>
                                         {baselineFeatures && (
@@ -183,7 +198,7 @@ export function ReportScreen() {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card data-testid="report-contour">
                 <CardHeader>
                     <CardTitle>Pitch contour</CardTitle>
                 </CardHeader>
