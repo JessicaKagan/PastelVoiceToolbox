@@ -9,7 +9,7 @@
 
 ## 1. Summary
 
-The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after analysis by default, encrypted when kept), deletion becomes **undo-friendly**, consent becomes **versioned**, and auth moves to **httpOnly-cookie refresh tokens** with the access token in memory. Ops hardening (quotas, rate limiting, worker protection) is deferred to post-MVP.
+The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted at the session's terminal state by default, encrypted when kept), deletion becomes **undo-friendly**, consent becomes **versioned**, and auth moves to **httpOnly-cookie refresh tokens** with the access token in memory. Ops hardening (quotas, rate limiting, worker protection) is deferred to post-MVP.
 
 ---
 
@@ -17,7 +17,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 
 ### 2.1 In scope
 
-- **Raw-audio opt-in** — per-session choice; not opted in → FLAC deleted after analysis (features kept)
+- **Raw-audio opt-in** — per-session choice; not opted in → FLAC deleted at the session's terminal state (features kept)
 - **Encryption at rest** — AES-256-GCM in the storage layer for raw audio
 - **Migration** — delete all existing stored raw audio (features stay)
 - **Deletion paths** — soft-delete recordings (10–15 min undo, then purge); `DELETE /users/me` (immediate, confirm dialog)
@@ -39,7 +39,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 |---|---|---|---|
 | §9 "stored encrypted" | Encrypted raw audio | **AES-256-GCM in the storage layer**, key from env var (dev) / KMS (prod) | One place for encryption; the storage interface stays stable for the M6 MinIO swap |
 | §8.2 "undo-friendly deletion" | Grace period for deletion | **Soft-delete recordings** (10–15 min undo, then purge) + immediate account deletion | Matches "never use a warning when an undo is possible" |
-| §9 "explicit opt-in at session time" | Raw-audio opt-in | **Per-session opt-in**; not opted in → FLAC deleted after analysis | Features are the product; raw audio is a convenience |
+| §9 "explicit opt-in at session time" | Raw-audio opt-in | **Per-session opt-in**; not opted in → FLAC deleted at the session's terminal state | Features are the product; raw audio is a convenience |
 | §9 "self-hosted auth" | Short-lived JWTs | **Access in memory + rotating refresh token in httpOnly cookie** | XSS-resistant (no localStorage) and CSRF-resistant (refresh endpoint is the only cookie-authenticated route) |
 | §9 consent | Plain-language explanation | **Versioned consent** (`user_consents` table, version in code) | Tracks which text version was accepted; re-consent on bump |
 
@@ -56,7 +56,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 ### 4.2 Raw-audio opt-in
 
 - `CreateSessionRequest` gains `raw_audio_opt_in: bool = False`.
-- The worker deletes the stored FLAC after analysis when the session is **not** opted in (features remain).
+- The worker deletes the stored FLAC when the session is **not** opted in, once the session reaches a **terminal state** (analyzed **or** failed — features remain). The opt-out is honored regardless of analysis outcome.
 - **Migration:** delete all existing stored raw audio (the `data/audio/` objects); feature vectors and rows stay. Run once at M5 deploy.
 
 ### 4.3 Deletion paths
@@ -65,6 +65,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 - `DELETE /recordings/{id}` → soft delete (set `deleted_at`), returns 204.
 - `POST /recordings/{id}/undelete` → clears `deleted_at` (within the grace period).
 - **Purge:** recordings with `deleted_at` older than 15 min are purged (audio object + row) — a background sweep (or lazily on access).
+- **Read paths:** soft-deleted recordings are excluded from reports, trends, and aggregation; the contour endpoint 404s for them. The audio object is removed only at purge (so the undo window works), and the report screen shows a "no recordings" state when all of a session's recordings are deleted.
 - `DELETE /users/me` → removes all data including audio (immediate; the frontend confirms first).
 
 ### 4.4 Consent versioning
@@ -76,7 +77,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 
 ### 4.5 Auth (Pattern B)
 
-- **Login/register** return the access token in the response body (held in memory by the client) and set the refresh token as an **httpOnly, SameSite=Lax, Secure** cookie.
+- **Login/register** return the access token in the response body (held in memory by the client) and set the refresh token as an **httpOnly, SameSite=Lax** cookie with the **`Secure` flag from settings** (`VOICE_TOOLBOX_COOKIE_SECURE`, default **on** for production; dev overrides it **off** explicitly, since the Vite proxy runs over plain HTTP).
 - `POST /auth/refresh` — validates the refresh cookie, issues a new access token + **rotates** the refresh token (new cookie, old invalidated). Refresh tokens stored hashed in a `refresh_tokens` table.
 - `POST /auth/logout` — clears the refresh cookie + invalidates the token.
 - **CSRF:** SameSite=Lax + the refresh endpoint checks the Origin header (same-origin only).
@@ -93,6 +94,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 ### 5.1 Auth refactor
 
 - `AuthContext` holds the access token **in memory** (state only — no localStorage).
+- **Boot restore:** on app boot, `AuthProvider` calls `/auth/refresh` to restore the session from the cookie when no access token is in memory; a 401 means "no session" (→ `/login`). Other (non-401) failures are treated as no-session for M5 — graceful server-error UX is backlogged.
 - The API client attaches the Bearer header from memory; on a 401, it calls `/auth/refresh` **once** (concurrent 401s queue behind a single refresh), retries the original request, and on refresh failure redirects to `/login`.
 - `token.ts` (localStorage) is removed; the M4 401 UX becomes the refresh-then-retry path.
 - Login/register screens unchanged in shape; the token now comes from the response body.
@@ -126,12 +128,12 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 | Area | Approach |
 |---|---|
 | Encryption | save → stored bytes are not plaintext; load → original bytes; wrong key fails |
-| Opt-in | not opted in → FLAC deleted after analysis, features remain; opted in → FLAC kept |
+| Opt-in | not opted in → FLAC deleted at terminal state (analyzed **or** failed), features remain; opted in → FLAC kept |
 | Migration | existing audio objects removed, feature rows stay |
-| Soft delete | delete → hidden; undelete within window restores; purge after window removes |
+| Soft delete | delete → hidden from reports/trends/aggregation; undelete within window restores; purge after window removes audio + row |
 | Account deletion | removes all data including audio |
 | Consent versioning | accept records version; re-consent prompted on bump |
-| Auth | login sets refresh cookie + returns access; refresh rotates; 401 → refresh → retry; refresh failure → login |
+| Auth | login sets refresh cookie + returns access; refresh rotates; boot refresh restores the session; 401 → refresh → retry; refresh failure → login |
 | Passwords | min 12 enforced client + backend |
 
 ---
@@ -142,14 +144,14 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 - [ ] Raw-audio opt-in flow (session + worker) + migration deletes existing audio
 - [ ] Soft-delete + undo + purge + account deletion
 - [ ] Versioned consent + re-consent prompt
-- [ ] Auth: access in memory, rotating refresh cookie, refresh-on-401
+- [ ] Auth: access in memory, rotating refresh cookie, refresh-on-401 + boot restore
 - [ ] Password min 12 (client + backend)
 - [ ] Backend suite passes; frontend Vitest passes
 - [ ] E2E smoke check passes (updated for the new auth + opt-in)
 
 ---
 
-## 8. Decisions (resolved 2026-10-12)
+## 8. Decisions (resolved 2026-10-12; refined 2026-10-13)
 
 - **Scope:** privacy core + auth hardening + stricter passwords in M5; ops hardening (quotas, rate limiting, worker protection) deferred to post-MVP.
 - **Migration:** delete existing raw audio (privacy-conservative); features stay.
@@ -157,4 +159,8 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted after a
 - **Deletion:** soft-delete recordings (10–15 min undo, then purge) + immediate account deletion (confirm dialog).
 - **Consent versioning:** `user_consents` table + version in code; re-consent on version bump.
 - **Auth:** Pattern B — access token in memory, rotating refresh token in httpOnly cookie; client refreshes on 401.
+- **Boot restore:** `AuthProvider` refreshes on app boot to restore the session from the cookie; a 401 means no session (→ login). Non-401 failures are treated as no-session for M5 (server-error UX backlogged).
+- **Secure cookie flag:** config-driven (`VOICE_TOOLBOX_COOKIE_SECURE`), default **on**; dev overrides off explicitly (plain-HTTP Vite proxy).
+- **Opt-in deletion:** non-opted-in FLAC deleted at any terminal state (analyzed or failed). Backlog: optional retain-on-failure for debugging.
+- **Soft-delete read paths:** deleted recordings excluded from reports, trends, and aggregation; contour 404s; audio removed only at purge (undo window preserved).
 - **Passwords:** min 12 chars only (non-repetition refers to password-manager usage, out of scope).
