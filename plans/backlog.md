@@ -23,6 +23,7 @@
 | **Goal-alignment self-rating anchors** | Likert anchors tied to "how close am I to my target" — for users later in the process with a clearer sense of their target. | M3 §12 |
 | **Stimulus examples for newer users** | Post-MVP: show what each stimulus sounds like (e.g., an /a/ audio example, how the IPA vowel is used in a word) before recording. Most helpful for users unfamiliar with phonetic terms. | M3 §9 (review) |
 | **Raw-audio opt-in preference (options screen)** | M5 makes raw-audio opt-in a per-session choice. Future: a user-level default (on/off) in an options screen that pre-fills the session toggle, so users don't re-choose every session. | M5 §5.2 (review) |
+| **Opt-in to retain audio on failed sessions** | M5 deletes non-opted-in raw audio at any terminal state (analyzed or failed), honoring the opt-out. Future: allow users to explicitly opt into retaining audio when analysis fails, to help debugging/support. | M5 §4.2 (review) |
 
 ---
 
@@ -66,8 +67,16 @@
 | **WebSockets status push** | Polling in v1; WebSocket endpoint for instant status pushes is a contained change behind the status-check seam. | spec §7.2 |
 | **Presigned-URL direct-to-storage uploads** | Scale path for large uploads; not built in v1. | spec §11.3 |
 | **Full Docker Compose stack** | M6: API + Postgres + frontend + MinIO. | spec §13 |
+
+---
+
+## Developer / debugging support
+
+| Item | Notes | Source |
+|---|---|---|
 | **Worker error logging** | The analysis worker's `except Exception` swallows failures silently (session → `failed` with no traceback), which made the M3 e2e bug hard to diagnose. Log the exception (or store it on the session) before marking failed. | M3 e2e (review) |
 | **E2E test infrastructure** | `e2e/e2e_check.py` is the baseline smoke test (full API flow through the Vite proxy). Build it out into a proper E2E suite (e.g., Playwright for the browser flow incl. mic) in a later milestone. | M3 e2e (review) |
+| **Test hooks (data attributes) for existing components** | The M4 dashboard/report screens now expose `data-testid` + `data-*` attributes so tests assert on the data contract, not copy. The M3 screens (auth, onboarding, session flow) still assert on display text. Retrofit data attributes where possible and update those tests. | M4 §6 (review) |
 
 ---
 
@@ -81,7 +90,7 @@
 | **AudioWorklet recorder** | M3 capture uses ScriptProcessorNode (deprecated but universally supported). AudioWorklet is the modern upgrade — lower latency, no main-thread processing. Post-M6; also relevant if real-time feedback (product backlog) lands. | M3 §9 (review) |
 | **Stimulus → UI kind registry** | DECIDED: map backend stimulus `kind` → prompt component via a registry (`{ vowel: VowelPrompt, sentence: SentencePrompt }`), mirroring the backend GoalType registry. M3 SessionFlow hardcodes the vowel prompt inline; extract `StimulusPrompt` + registry and make the trial loop generic before the sentence stimulus becomes active. | M3 §9 (review) |
 | **Recording level animation** | No visual feedback while recording. Expose an RMS level callback from `capture.ts`'s onaudioprocess and render a pulsing/level animation in SessionFlow. Supportive-UX win (reassures the user the mic hears them). Post-MVP polish. | M3 e2e (review) |
-| **Test hooks (data attributes) for existing components** | The M4 dashboard/report screens now expose `data-testid` + `data-*` attributes so tests assert on the data contract, not copy. The M3 screens (auth, onboarding, session flow) still assert on display text. Retrofit data attributes where possible and update those tests. | M4 §6 (review) |
+| **Server-error handling / retry UX** | M5's boot-refresh treats any non-401 refresh failure as "no session" for simplicity. Proper handling of server/network errors (500, unreachable) — retry states, error banners, and an API-level error contract — needs its own spec before building. | M5 §5.1 (review) |
 
 ---
 
@@ -91,4 +100,5 @@
 - **M5 candidates:** httpOnly cookie auth, refresh tokens, per-user quotas, rate limiting, worker protection, undo-friendly deletion, versioned consent table, raw-audio opt-in UX.
 - **M6 candidates:** MinIO, full Docker Compose stack, Celery/RQ (if scale demands).
 - **Post-M6 / product direction:** real-time feedback, mobile clients, additional goal types, coach/clinical view, guided exercises, guest mode, recording level animation.
+- **Developer/debugging support (ongoing):** worker error logging, E2E test infrastructure, test hooks retrofit.
 - **Research-gated:** F0 reference ranges, validated self-rating instrument, formant ceiling / pitch floor per user group, /i/ decision.
