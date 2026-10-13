@@ -22,6 +22,7 @@
 | **Direct goal editing / goal management screen** | Wizard is the M3 creation path; direct component editing (weights/configs) is a frontend-only addition alongside the dashboard. | M3 §8 |
 | **Goal-alignment self-rating anchors** | Likert anchors tied to "how close am I to my target" — for users later in the process with a clearer sense of their target. | M3 §12 |
 | **Stimulus examples for newer users** | Post-MVP: show what each stimulus sounds like (e.g., an /a/ audio example, how the IPA vowel is used in a word) before recording. Most helpful for users unfamiliar with phonetic terms. | M3 §9 (review) |
+| **Raw-audio opt-in preference (options screen)** | M5 makes raw-audio opt-in a per-session choice. Future: a user-level default (on/off) in an options screen that pre-fills the session toggle, so users don't re-choose every session. | M5 §5.2 (review) |
 
 ---
 
