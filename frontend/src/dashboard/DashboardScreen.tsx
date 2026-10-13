@@ -279,12 +279,15 @@ export function DashboardScreen() {
                     <CardContent className="flex flex-col gap-2">
                         {dashboard.sessions.slice(0, 5).map((session) => (
                             <Link
+                                // The route param is the global session id (the
+                                // backend looks reports up by id); only the
+                                // displayed label uses the per-user number.
                                 key={session.id}
                                 to={`/sessions/${session.id}/report`}
                                 className="text-sm text-primary underline-offset-4 hover:underline"
                             >
-                                Session #{session.id} · {formatDate(session.created_at)} ·{' '}
-                                {session.status}
+                                Session #{session.user_session_number} ·{' '}
+                                {formatDate(session.created_at)} · {session.status}
                             </Link>
                         ))}
                     </CardContent>

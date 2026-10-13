@@ -87,6 +87,7 @@ describe('DashboardScreen', () => {
             sessions: [
                 {
                     id: 1,
+                    user_session_number: 1,
                     status: 'analyzed',
                     self_rating: { comfort: 5 },
                     created_at: SESSION_DATE,
@@ -97,6 +98,7 @@ describe('DashboardScreen', () => {
             sessions: [
                 {
                     id: 1,
+                    user_session_number: 1,
                     created_at: SESSION_DATE,
                     features: { f0_mean_sustained: 200, f1_a: 700, f2_a: 1200, f3_a: 2800 },
                 },
@@ -151,5 +153,26 @@ describe('DashboardScreen', () => {
         await user.click(screen.getByRole('button', { name: 'Re-baseline' }));
 
         await waitFor(() => expect(mockReBaseline).toHaveBeenCalledWith(1));
+    });
+
+    it('links recent sessions by global id while displaying the per-user number', async () => {
+        // Distinct values prove the link uses `id` (the route param the
+        // backend keys reports on) and only the label uses the per-user number.
+        mockGetDashboard.mockResolvedValue({
+            goals: [],
+            sessions: [
+                {
+                    id: 42,
+                    user_session_number: 3,
+                    status: 'analyzed',
+                    self_rating: null,
+                    created_at: SESSION_DATE,
+                },
+            ],
+        });
+        renderDashboard();
+
+        const link = await screen.findByRole('link', { name: /Session #3/ });
+        expect(link).toHaveAttribute('href', '/sessions/42/report');
     });
 });

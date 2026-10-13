@@ -53,6 +53,7 @@ describe('ReportScreen', () => {
         mockGetDashboard.mockResolvedValue({ goals: [], sessions: [] });
         mockGetReport.mockResolvedValue({
             session_id: 1,
+            user_session_number: 1,
             status: 'analyzed',
             recordings: [
                 {
@@ -116,6 +117,7 @@ describe('ReportScreen', () => {
         mockGetReport.mockImplementation((sessionId) =>
             Promise.resolve({
                 session_id: sessionId,
+                user_session_number: sessionId,
                 status: 'analyzed',
                 recordings: [
                     {

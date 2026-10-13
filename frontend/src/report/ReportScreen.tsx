@@ -95,7 +95,7 @@ export function ReportScreen() {
                 <div>
                     <h1 className="text-2xl font-semibold">Session report</h1>
                     <p className="text-sm text-muted-foreground">
-                        Session #{report.session_id} · {report.status}
+                        Session #{report.user_session_number} · {report.status}
                     </p>
                 </div>
                 <Button asChild variant="outline">

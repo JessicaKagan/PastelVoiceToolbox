@@ -38,6 +38,7 @@ const A_STIMULUS = { id: 1, kind: 'vowel', prompt_text: 'Sustain /a/', version: 
 
 const SESSION = {
     id: 1,
+    user_session_number: 1,
     stimulus_set_version: 1,
     self_rating: null,
     status: 'pending',
