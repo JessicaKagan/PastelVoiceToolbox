@@ -90,6 +90,12 @@ class Session(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    # Per-user session number, assigned at creation (the user's session count
+    # + 1). The global auto-increment `id` is meaningless to a user ("Session
+    # #47" on a new account), so the UI displays this instead. Stored (not
+    # computed on read) so numbers stay stable even if sessions are later
+    # soft-deleted (M5).
+    user_session_number: Mapped[int] = mapped_column(Integer)
     stimulus_set_version: Mapped[int] = mapped_column(Integer)
     self_rating: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     status: Mapped[str] = mapped_column(String, default="pending")  # pending|analyzing|analyzed|failed

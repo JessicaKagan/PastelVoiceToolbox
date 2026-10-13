@@ -21,6 +21,9 @@ export interface DashboardGoal {
 
 export interface DashboardSession {
     id: number;
+    // Per-user session number (assigned at creation). The global `id` is
+    // meaningless to a user, so the UI displays this instead.
+    user_session_number: number;
     status: string;
     self_rating: Record<string, number> | null;
     created_at: string;
@@ -33,6 +36,7 @@ export interface DashboardData {
 
 export interface TrendPoint {
     id: number;
+    user_session_number: number;
     created_at: string;
     features: Record<string, number>;
 }

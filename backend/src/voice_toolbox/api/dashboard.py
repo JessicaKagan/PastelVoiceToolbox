@@ -94,6 +94,7 @@ def get_dashboard(
         "sessions": [
             {
                 "id": session.id,
+                "user_session_number": session.user_session_number,
                 "status": session.status,
                 "self_rating": session.self_rating,
                 "created_at": session.created_at.isoformat(),
@@ -130,6 +131,7 @@ def get_trends(
         "sessions": [
             {
                 "id": session.id,
+                "user_session_number": session.user_session_number,
                 "created_at": session.created_at.isoformat(),
                 "features": _session_feature_medians(session),
             }

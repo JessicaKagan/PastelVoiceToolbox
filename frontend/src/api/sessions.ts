@@ -17,6 +17,9 @@ import { api } from './client';
 
 export interface Session {
     id: number;
+    // Per-user session number (assigned at creation). The global `id` is
+    // meaningless to a user, so the UI displays this instead.
+    user_session_number: number;
     stimulus_set_version: number;
     self_rating: Record<string, number> | null;
     status: string;
@@ -63,6 +66,7 @@ export interface ReportRecording {
 
 export interface SessionReport {
     session_id: number;
+    user_session_number: number;
     status: string;
     recordings: ReportRecording[];
 }

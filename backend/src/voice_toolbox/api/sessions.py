@@ -70,6 +70,9 @@ class RatingRequest(BaseModel):
 
 class SessionOut(BaseModel):
     id: int
+    # Per-user session number (assigned at creation). The global auto-increment
+    # `id` is meaningless to a user, so the UI displays this instead.
+    user_session_number: int
     stimulus_set_version: int
     self_rating: dict | None
     status: str
@@ -98,8 +101,17 @@ def create_session(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VoiceSession:
+    # Per-user session number: the user's session count + 1. Stored (not
+    # computed on read) so numbers stay stable even if sessions are later
+    # soft-deleted (M5).
+    session_count = (
+        db.query(VoiceSession)
+        .filter(VoiceSession.user_id == current_user.id)
+        .count()
+    )
     session = VoiceSession(
         user_id=current_user.id,
+        user_session_number=session_count + 1,
         stimulus_set_version=request.stimulus_set_version,
     )
     db.add(session)
@@ -217,7 +229,12 @@ def get_report(
                 "extractor_version": vector.extractor_version if vector else None,
             }
         )
-    return {"session_id": session.id, "status": session.status, "recordings": recordings}
+    return {
+        "session_id": session.id,
+        "user_session_number": session.user_session_number,
+        "status": session.status,
+        "recordings": recordings,
+    }
 
 
 def _extract_f0_contour(audio_bytes: bytes, suffix: str) -> tuple[list[float], list[float]]:
