@@ -46,6 +46,7 @@ class TestTrends:
         sessions = response.json()["sessions"]
         assert len(sessions) == 1
         assert sessions[0]["id"] == session_id
+        assert sessions[0]["user_session_number"] == 1
         assert "f0_mean_sustained" in sessions[0]["features"]
         assert "f1_a" in sessions[0]["features"]
 
@@ -90,6 +91,7 @@ class TestDashboardSummary:
         assert "sessions" in body
         assert len(body["sessions"]) == 1
         assert body["sessions"][0]["status"] == "analyzed"
+        assert body["sessions"][0]["user_session_number"] == 1
 
     def test_summary_goals_include_components(self, client, auth_headers):
         headers = auth_headers()

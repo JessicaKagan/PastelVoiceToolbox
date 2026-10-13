@@ -38,6 +38,7 @@ class TestSessionLifecycle:
         response = client.get(f"/api/sessions/{session_id}", headers=headers)
         assert response.status_code == 200
         assert response.json()["status"] == "pending"
+        assert response.json()["user_session_number"] == 1
 
     def test_submit_ratings(self, client, auth_headers):
         headers = auth_headers()
@@ -49,6 +50,25 @@ class TestSessionLifecycle:
         )
         assert response.status_code == 200
         assert response.json()["self_rating"]["comfort"] == 4
+
+
+class TestSessionNumbering:
+    def test_user_session_number_increments_per_user(self, client, registered_user):
+        alex_headers, _ = registered_user()
+        first = _create_session(client, alex_headers)
+        second = _create_session(client, alex_headers)
+
+        first_response = client.get(f"/api/sessions/{first}", headers=alex_headers)
+        second_response = client.get(f"/api/sessions/{second}", headers=alex_headers)
+        assert first_response.json()["user_session_number"] == 1
+        assert second_response.json()["user_session_number"] == 2
+
+        # A different user's first session is also #1: numbers are per-user,
+        # not global (the bug this fix addresses).
+        blair_headers, _ = registered_user()
+        blair_session = _create_session(client, blair_headers)
+        blair_response = client.get(f"/api/sessions/{blair_session}", headers=blair_headers)
+        assert blair_response.json()["user_session_number"] == 1
 
 
 class TestUpload:
