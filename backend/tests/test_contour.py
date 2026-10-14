@@ -17,8 +17,16 @@ def _first_stimulus_id() -> int:
 
 
 def _analyzed_session_with_recording(client, headers, sine_wav) -> tuple[int, int]:
-    """Create + analyze a session; return (session_id, recording_id)."""
-    response = client.post("/api/sessions", headers=headers, json={"stimulus_set_version": 1})
+    """Create + analyze a session; return (session_id, recording_id).
+
+    The session opts into raw audio: the contour endpoint reads the stored
+    FLAC, which the worker deletes for opt-out sessions (M5 ticket §4.2).
+    """
+    response = client.post(
+        "/api/sessions",
+        headers=headers,
+        json={"stimulus_set_version": 1, "raw_audio_opt_in": True},
+    )
     assert response.status_code == 201
     session_id = response.json()["id"]
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from voice_toolbox.db.base import SessionLocal
 from voice_toolbox.db.models import Stimulus
 
@@ -134,3 +136,65 @@ class TestReport:
         assert len(report.json()["recordings"]) == 1
         features = report.json()["recordings"][0]["features"]
         assert "f0_mean_sustained" in features
+
+
+class TestRawAudioOptIn:
+    """Raw-audio opt-in (M5 ticket §4.2): audio is deleted at the session's
+    terminal state when not opted in; feature vectors remain."""
+
+    def _analyzed_session(self, client, headers, sine_wav, opt_in: bool) -> tuple[int, str]:
+        """Create (with the opt-in flag), upload one trial, analyze; return
+        (session_id, audio_ref)."""
+        response = client.post(
+            "/api/sessions",
+            headers=headers,
+            json={"stimulus_set_version": 1, "raw_audio_opt_in": opt_in},
+        )
+        assert response.status_code == 201
+        session_id = response.json()["id"]
+        upload = _upload_trial(
+            client, headers, session_id, _first_stimulus_id(), sine_wav(200.0)
+        )
+        assert upload.status_code == 201
+        audio_ref = upload.json()["audio_ref"]
+        assert (
+            client.post(f"/api/sessions/{session_id}/analyze", headers=headers).status_code
+            == 200
+        )
+        return session_id, audio_ref
+
+    def test_create_session_defaults_opt_out(self, client, auth_headers):
+        headers = auth_headers()
+        response = client.post("/api/sessions", headers=headers, json={"stimulus_set_version": 1})
+        assert response.status_code == 201
+        assert response.json()["raw_audio_opt_in"] is False
+
+    def test_create_session_with_opt_in(self, client, auth_headers):
+        headers = auth_headers()
+        response = client.post(
+            "/api/sessions",
+            headers=headers,
+            json={"stimulus_set_version": 1, "raw_audio_opt_in": True},
+        )
+        assert response.status_code == 201
+        assert response.json()["raw_audio_opt_in"] is True
+
+    def test_not_opted_in_deletes_audio_after_analysis(self, client, auth_headers, sine_wav):
+        from voice_toolbox.storage import get_storage
+
+        headers = auth_headers()
+        session_id, audio_ref = self._analyzed_session(client, headers, sine_wav, opt_in=False)
+
+        # Audio is gone, but the feature vector remains (report still works).
+        with pytest.raises(FileNotFoundError):
+            get_storage().load(audio_ref)
+        report = client.get(f"/api/sessions/{session_id}/report", headers=headers)
+        assert report.status_code == 200
+        assert "f0_mean_sustained" in report.json()["recordings"][0]["features"]
+
+    def test_opted_in_keeps_audio_after_analysis(self, client, auth_headers, sine_wav):
+        from voice_toolbox.storage import get_storage
+
+        headers = auth_headers()
+        _, audio_ref = self._analyzed_session(client, headers, sine_wav, opt_in=True)
+        assert get_storage().load(audio_ref)[:4] == b"fLaC"  # FLAC still present
