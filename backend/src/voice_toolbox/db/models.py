@@ -118,6 +118,9 @@ class Recording(Base):
     stimulus_id: Mapped[int] = mapped_column(ForeignKey("stimuli.id"))
     audio_ref: Mapped[str] = mapped_column(String)  # opaque ref into StorageBackend
     quality_flags: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # Soft-delete marker (M5 ticket §4.3): set on delete, cleared on undelete
+    # within the grace period, then the row + audio are purged.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     session: Mapped[Session] = relationship(back_populates="recordings")

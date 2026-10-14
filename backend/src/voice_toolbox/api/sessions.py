@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import tempfile
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -37,6 +37,35 @@ from voice_toolbox.workers.analysis import run_analysis
 router = APIRouter(tags=["sessions"])
 
 ALLOWED_EXTENSIONS = {".wav", ".flac"}
+
+# Soft-delete grace period (M5 ticket §4.3): recordings can be undeleted
+# within this window; after it they are purged (audio object + row).
+SOFT_DELETE_GRACE_MINUTES = 15
+
+
+def _now_utc_naive() -> datetime:
+    """Naive-UTC now, matching the DB's naive-UTC timestamp convention."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _purge_expired_recordings(db: Session) -> None:
+    """Purge soft-deleted recordings past the grace period (M5 ticket §4.3).
+
+    Lazy sweep, called on recording-touching endpoints: removes the audio
+    object and the row (cascading to the feature vector). Younger deletions
+    keep their audio so the undo window works.
+    """
+    cutoff = _now_utc_naive() - timedelta(minutes=SOFT_DELETE_GRACE_MINUTES)
+    expired = (
+        db.query(Recording)
+        .filter(Recording.deleted_at.is_not(None), Recording.deleted_at < cutoff)
+        .all()
+    )
+    for recording in expired:
+        get_storage().delete(recording.audio_ref)
+        db.delete(recording)
+    if expired:
+        db.commit()
 
 
 def _transcode_to_flac(data: bytes) -> bytes:
@@ -221,10 +250,16 @@ def get_report(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Per-session report: feature values, quality, comparison to baseline."""
+    """Per-session report: feature values, quality, comparison to baseline.
+
+    Soft-deleted recordings are excluded (M5 ticket §4.3).
+    """
+    _purge_expired_recordings(db)
     session = _get_owned_session(session_id, current_user, db)
     recordings = []
     for recording in session.recordings:
+        if recording.deleted_at is not None:
+            continue
         vector = recording.feature_vector
         recordings.append(
             {
@@ -294,14 +329,16 @@ def get_contour(
     """Per-frame contour for one feature of one recording (M4 ticket §4.2).
 
     Ownership is enforced on the session; the recording must belong to it.
+    Soft-deleted recordings 404 (M5 ticket §4.3).
     """
+    _purge_expired_recordings(db)
     session = _get_owned_session(session_id, current_user, db)
     recording = (
         db.query(Recording)
         .filter(Recording.id == recording_id, Recording.session_id == session.id)
         .first()
     )
-    if recording is None:
+    if recording is None or recording.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Recording not found")
 
     extractor = CONTOUR_EXTRACTORS.get(feature)
@@ -327,7 +364,12 @@ def delete_recording(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
-    """Delete raw audio (deletable-by-design, spec §8.2). Ownership via join."""
+    """Soft-delete a recording (M5 ticket §4.3): undo-friendly, purged later.
+
+    The row and audio stay until the grace period elapses, so the user can
+    undelete. Ownership via join.
+    """
+    _purge_expired_recordings(db)
     recording = (
         db.query(Recording)
         .join(VoiceSession, Recording.session_id == VoiceSession.id)
@@ -339,6 +381,31 @@ def delete_recording(
     )
     if recording is None:
         raise HTTPException(status_code=404, detail="Recording not found")
-    get_storage().delete(recording.audio_ref)
-    db.delete(recording)
+    recording.deleted_at = _now_utc_naive()
+    db.commit()
+
+
+@router.post("/recordings/{recording_id}/undelete", status_code=status.HTTP_204_NO_CONTENT)
+def undelete_recording(
+    recording_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Restore a soft-deleted recording within the grace period (M5 §4.3).
+
+    Past the grace period the recording is purged, so undelete 404s.
+    """
+    _purge_expired_recordings(db)
+    recording = (
+        db.query(Recording)
+        .join(VoiceSession, Recording.session_id == VoiceSession.id)
+        .filter(
+            Recording.id == recording_id,
+            VoiceSession.user_id == current_user.id,
+        )
+        .first()
+    )
+    if recording is None or recording.deleted_at is None:
+        raise HTTPException(status_code=404, detail="Recording not found")
+    recording.deleted_at = None
     db.commit()

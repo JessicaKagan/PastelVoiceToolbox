@@ -49,6 +49,9 @@ def _aggregate_for_progress(
     """
     by_stimulus: dict[int, list[M1FeatureVector]] = defaultdict(list)
     for recording in recordings:
+        # Soft-deleted recordings are excluded from read paths (M5 §4.3).
+        if recording.deleted_at is not None:
+            continue
         if recording.feature_vector is None:
             continue
         by_stimulus[recording.stimulus_id].append(
@@ -111,7 +114,10 @@ def run_analysis(session_id: int) -> None:
         db.commit()
 
         # Delete any prior feature vectors (re-analysis replaces them).
+        # Soft-deleted recordings are left alone (M5 §4.3).
         for recording in session.recordings:
+            if recording.deleted_at is not None:
+                continue
             if recording.feature_vector is not None:
                 db.delete(recording.feature_vector)
         db.commit()
@@ -119,6 +125,8 @@ def run_analysis(session_id: int) -> None:
         temp_paths: list[Path] = []
         try:
             for recording in session.recordings:
+                if recording.deleted_at is not None:
+                    continue
                 audio_bytes = storage.load(recording.audio_ref)
                 suffix = Path(recording.audio_ref).suffix or ".wav"
                 with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
