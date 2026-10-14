@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -97,6 +97,9 @@ class Session(Base):
     # soft-deleted (M5).
     user_session_number: Mapped[int] = mapped_column(Integer)
     stimulus_set_version: Mapped[int] = mapped_column(Integer)
+    # Raw-audio opt-in (M5 ticket §4.2): when False, the worker deletes the
+    # stored FLACs once the session reaches a terminal state (features remain).
+    raw_audio_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     self_rating: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     status: Mapped[str] = mapped_column(String, default="pending")  # pending|analyzing|analyzed|failed
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

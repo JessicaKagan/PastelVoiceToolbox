@@ -83,6 +83,19 @@ def _aggregate_for_progress(
     return aggregated
 
 
+def _delete_audio_if_not_opted_in(session: Session, storage) -> None:
+    """Delete stored FLACs for a non-opted-in session (M5 ticket §4.2).
+
+    Called at the session's terminal state (analyzed or failed): the opt-out
+    is honored regardless of analysis outcome. Feature vectors and rows stay;
+    ``storage.delete`` is a no-op when the object is already gone.
+    """
+    if session.raw_audio_opt_in:
+        return
+    for recording in session.recordings:
+        storage.delete(recording.audio_ref)
+
+
 def run_analysis(session_id: int) -> None:
     """Analyze a session's recordings and store results. Idempotent-ish:
     re-running replaces prior FeatureVectors (M2 ticket §12).
@@ -138,6 +151,7 @@ def run_analysis(session_id: int) -> None:
         if not aggregated:
             session.status = "failed"
             db.commit()
+            _delete_audio_if_not_opted_in(session, storage)
             return
 
         goals = db.query(Goal).filter(Goal.user_id == session.user_id).all()
@@ -164,6 +178,7 @@ def run_analysis(session_id: int) -> None:
 
         session.status = "analyzed"
         db.commit()
+        _delete_audio_if_not_opted_in(session, storage)
     except Exception:
         db.rollback()
         # Mark failed in a fresh transaction (the original may be dirty).
@@ -173,6 +188,7 @@ def run_analysis(session_id: int) -> None:
             if session is not None:
                 session.status = "failed"
                 db2.commit()
+                _delete_audio_if_not_opted_in(session, storage)
         finally:
             db2.close()
     finally:

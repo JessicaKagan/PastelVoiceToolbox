@@ -62,6 +62,9 @@ def _transcode_to_flac(data: bytes) -> bytes:
 
 class CreateSessionRequest(BaseModel):
     stimulus_set_version: int = 1
+    # Raw-audio opt-in (M5 ticket §4.2): default off — audio is deleted at the
+    # session's terminal state unless the user opted in.
+    raw_audio_opt_in: bool = False
 
 
 class RatingRequest(BaseModel):
@@ -74,6 +77,8 @@ class SessionOut(BaseModel):
     # `id` is meaningless to a user, so the UI displays this instead.
     user_session_number: int
     stimulus_set_version: int
+    # Whether raw audio is retained for this session (M5 ticket §4.2).
+    raw_audio_opt_in: bool
     self_rating: dict | None
     status: str
     created_at: datetime
@@ -113,6 +118,7 @@ def create_session(
         user_id=current_user.id,
         user_session_number=session_count + 1,
         stimulus_set_version=request.stimulus_set_version,
+        raw_audio_opt_in=request.raw_audio_opt_in,
     )
     db.add(session)
     db.commit()
