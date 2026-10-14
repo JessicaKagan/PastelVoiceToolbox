@@ -7,7 +7,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from voice_toolbox.db.base import SessionLocal
-from voice_toolbox.db.models import Recording, Stimulus
+from voice_toolbox.db.models import Goal, Recording, Session as VoiceSession
+from voice_toolbox.db.models import Stimulus, User
 from voice_toolbox.storage import get_storage
 
 
@@ -143,3 +144,47 @@ class TestSoftDelete:
         sessions = trends.json()["sessions"]
         assert len(sessions) == 1
         assert "f0_mean_sustained" not in sessions[0]["features"]
+
+
+class TestAccountDeletion:
+    def test_delete_me_removes_all_data(self, client, registered_user, sine_wav):
+        """DELETE /users/me removes the account, rows, and audio (M5 §4.3)."""
+        headers, email = registered_user()
+        session_id, recording_id, audio_ref = _analyzed_session(client, headers, sine_wav)
+        goal_response = client.post(
+            "/api/goals",
+            headers=headers,
+            json={
+                "name": "Raise pitch",
+                "composition": {"strategy": "weighted_sum"},
+                "components": [
+                    {
+                        "goal_type": "f0_target",
+                        "config": {"target_f0_range": [180, 220]},
+                        "weight": 1.0,
+                    }
+                ],
+            },
+        )
+        assert goal_response.status_code == 201
+        goal_id = goal_response.json()["id"]
+
+        response = client.delete("/api/users/me", headers=headers)
+        assert response.status_code == 204
+
+        # The old token no longer resolves to a user.
+        assert client.get("/api/users/me", headers=headers).status_code == 401
+
+        # Audio object is gone.
+        with pytest.raises(FileNotFoundError):
+            get_storage().load(audio_ref)
+
+        # Rows are gone.
+        db = SessionLocal()
+        try:
+            assert db.query(User).filter(User.email == email).first() is None
+            assert db.get(VoiceSession, session_id) is None
+            assert db.get(Recording, recording_id) is None
+            assert db.get(Goal, goal_id) is None
+        finally:
+            db.close()
