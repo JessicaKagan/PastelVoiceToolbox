@@ -24,6 +24,16 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15
 
+    # Refresh-token cookie (M5 ticket §4.5: in-memory access + httpOnly refresh cookie).
+    refresh_cookie_name: str = "refresh_token"
+    refresh_token_expire_days: int = 30
+    # Secure flag: on for production, off in dev (plain-HTTP Vite proxy).
+    cookie_secure: bool = True
+    # Origins allowed to call the cookie-authenticated refresh endpoint (CSRF
+    # defense-in-depth on top of SameSite=Lax). Comma-separated; dev defaults
+    # cover the Vite proxy.
+    allowed_origins: str = "http://localhost:5173,http://localhost:8000"
+
     # Storage
     audio_storage_dir: str = "./data/audio"
 

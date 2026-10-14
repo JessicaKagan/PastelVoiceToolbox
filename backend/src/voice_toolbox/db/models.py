@@ -39,6 +39,9 @@ class User(Base):
     consents: Mapped[list["UserConsent"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     @property
     def consent_version(self) -> int | None:
@@ -143,6 +146,19 @@ class Recording(Base):
     feature_vector: Mapped["FeatureVector | None"] = relationship(
         back_populates="recording", uselist=False, cascade="all, delete-orphan"
     )
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    # SHA-256 of the opaque refresh token; the raw token is never stored.
+    token_hash: Mapped[str] = mapped_column(String, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User] = relationship(back_populates="refresh_tokens")
 
 
 class UserConsent(Base):

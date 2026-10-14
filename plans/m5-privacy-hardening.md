@@ -75,7 +75,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted at the 
 - `POST /users/me/consent` records the current version; `GET /users/me` returns the user's latest accepted version.
 - Re-consent is prompted when the user's version < current version.
 
-### 4.5 Auth (Pattern B)
+### 4.5 Auth (in-memory access + httpOnly refresh cookie)
 
 - **Login/register** return the access token in the response body (held in memory by the client) and set the refresh token as an **httpOnly, SameSite=Lax** cookie with the **`Secure` flag from settings** (`VOICE_TOOLBOX_COOKIE_SECURE`, default **on** for production; dev overrides it **off** explicitly, since the Vite proxy runs over plain HTTP).
 - `POST /auth/refresh` — validates the refresh cookie, issues a new access token + **rotates** the refresh token (new cookie, old invalidated). Refresh tokens stored hashed in a `refresh_tokens` table.
@@ -158,7 +158,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted at the 
 - **Encryption:** AES-256-GCM in the storage layer; key from env var (dev) / KMS (prod).
 - **Deletion:** soft-delete recordings (10–15 min undo, then purge) + immediate account deletion (confirm dialog).
 - **Consent versioning:** `user_consents` table + version in code; re-consent on version bump.
-- **Auth:** Pattern B — access token in memory, rotating refresh token in httpOnly cookie; client refreshes on 401.
+- **Auth:** in-memory access token + rotating refresh token in httpOnly cookie; client refreshes on 401.
 - **Boot restore:** `AuthProvider` refreshes on app boot to restore the session from the cookie; a 401 means no session (→ login). Non-401 failures are treated as no-session for M5 (server-error UX backlogged).
 - **Secure cookie flag:** config-driven (`VOICE_TOOLBOX_COOKIE_SECURE`), default **on**; dev overrides off explicitly (plain-HTTP Vite proxy).
 - **Opt-in deletion:** non-opted-in FLAC deleted at any terminal state (analyzed or failed). Backlog: optional retain-on-failure for debugging.

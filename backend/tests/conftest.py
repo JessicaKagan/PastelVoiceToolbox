@@ -14,6 +14,9 @@ os.environ["VOICE_TOOLBOX_DATABASE_URL"] = (
     "postgresql+psycopg://voice_toolbox:voice_toolbox_dev@localhost:5432/voice_toolbox_test"
 )
 os.environ["VOICE_TOOLBOX_AUDIO_STORAGE_DIR"] = "./data/test_audio"
+# Tests run over plain HTTP; httpx won't send Secure cookies over HTTP, so the
+# refresh cookie would never reach the server (M5 §4.5 cookie flag).
+os.environ["VOICE_TOOLBOX_COOKIE_SECURE"] = "false"
 
 from pathlib import Path  # noqa: E402
 from uuid import uuid4  # noqa: E402
