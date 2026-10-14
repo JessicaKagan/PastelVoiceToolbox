@@ -1,8 +1,9 @@
-"""Tests for the storage backend (M2 ticket §9.2)."""
+"""Tests for the storage backend (M2 ticket §9.2; M5 ticket §4.1 encryption)."""
 
 from __future__ import annotations
 
 import pytest
+from cryptography.exceptions import InvalidTag
 
 from voice_toolbox.storage.local import LocalStorageBackend
 
@@ -29,3 +30,21 @@ class TestLocalStorage:
     def test_path_traversal_rejected(self, storage):
         with pytest.raises(ValueError):
             storage.save(b"data", "../../escape.wav")
+
+
+class TestEncryption:
+    def test_save_encrypts_at_rest(self, storage, tmp_path):
+        """Bytes on disk are ciphertext, not the plaintext audio."""
+        plaintext = b"audio-bytes"
+        audio_ref = storage.save(plaintext, "user1/session1/trial.wav")
+        raw = (tmp_path / "audio" / audio_ref).read_bytes()
+        assert raw != plaintext
+        assert plaintext not in raw
+
+    def test_wrong_key_fails_to_decrypt(self, tmp_path):
+        """A different key must not decrypt the stored blob."""
+        writer = LocalStorageBackend(base_dir=tmp_path / "audio", encryption_key="key-a")
+        reader = LocalStorageBackend(base_dir=tmp_path / "audio", encryption_key="key-b")
+        audio_ref = writer.save(b"secret-audio", "user1/session1/trial.wav")
+        with pytest.raises(InvalidTag):
+            reader.load(audio_ref)

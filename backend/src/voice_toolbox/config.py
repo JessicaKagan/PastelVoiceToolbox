@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     # Storage
     audio_storage_dir: str = "./data/audio"
 
+    # Encryption (M5 ticket §4.1). AES-256-GCM key for raw audio at rest.
+    # Any-length secret; hashed to 32 bytes at use. Dev default for local
+    # development — production MUST override via VOICE_TOOLBOX_ENCRYPTION_KEY
+    # (KMS-backed key management is noted for production).
+    encryption_key: str = "dev-encryption-key-0123456789abcdef0123456789abcdef"
+
     # Uploads
     max_upload_bytes: int = 25 * 1024 * 1024  # 25 MB
 
