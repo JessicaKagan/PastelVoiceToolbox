@@ -16,16 +16,22 @@ from sqlalchemy.orm import Session
 
 from voice_toolbox.api.deps import get_current_user
 from voice_toolbox.db.base import get_db
-from voice_toolbox.db.models import User
+from voice_toolbox.db.models import User, UserConsent
 from voice_toolbox.storage import get_storage
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+# Consent text version, in code (M5 ticket §4.4). Bump when the consent text
+# changes; users with an older accepted version are re-prompted.
+CONSENT_VERSION = 1
 
 
 class UserOut(BaseModel):
     id: int
     email: str
     consent_accepted_at: datetime | None
+    # Latest consent version the user accepted (M5 §4.4); None if never.
+    consent_version: int | None
 
     model_config = {"from_attributes": True}
 
@@ -44,11 +50,26 @@ def accept_consent(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> User:
-    """Record consent acceptance.
+    """Record consent acceptance for the current version (M5 ticket §4.4).
 
-    Idempotent: re-accepting refreshes the timestamp rather than erroring, so
-    the frontend can call it unconditionally when the user confirms.
+    Idempotent per version: re-accepting refreshes the accepted_at timestamp
+    rather than duplicating the row. The legacy ``users.consent_accepted_at``
+    is also set for backward compatibility with the M3 onboarding flow.
     """
+    consent = (
+        db.query(UserConsent)
+        .filter(
+            UserConsent.user_id == current_user.id,
+            UserConsent.consent_version == CONSENT_VERSION,
+        )
+        .first()
+    )
+    if consent is None:
+        consent = UserConsent(
+            user_id=current_user.id, consent_version=CONSENT_VERSION
+        )
+        db.add(consent)
+    consent.accepted_at = func.now()
     current_user.consent_accepted_at = func.now()
     db.commit()
     db.refresh(current_user)

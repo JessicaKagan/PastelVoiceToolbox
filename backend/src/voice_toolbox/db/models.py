@@ -36,6 +36,16 @@ class User(Base):
     sessions: Mapped[list["Session"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    consents: Mapped[list["UserConsent"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+    @property
+    def consent_version(self) -> int | None:
+        """Highest consent version the user has accepted (M5 ticket §4.4)."""
+        return max(
+            (consent.consent_version for consent in self.consents), default=None
+        )
 
 
 class Goal(Base):
@@ -133,6 +143,17 @@ class Recording(Base):
     feature_vector: Mapped["FeatureVector | None"] = relationship(
         back_populates="recording", uselist=False, cascade="all, delete-orphan"
     )
+
+
+class UserConsent(Base):
+    __tablename__ = "user_consents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    consent_version: Mapped[int] = mapped_column(Integer)
+    accepted_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User] = relationship(back_populates="consents")
 
 
 class FeatureVector(Base):

@@ -8,7 +8,7 @@ import pytest
 
 from voice_toolbox.db.base import SessionLocal
 from voice_toolbox.db.models import Goal, Recording, Session as VoiceSession
-from voice_toolbox.db.models import Stimulus, User
+from voice_toolbox.db.models import Stimulus, User, UserConsent
 from voice_toolbox.storage import get_storage
 
 
@@ -168,6 +168,8 @@ class TestAccountDeletion:
         )
         assert goal_response.status_code == 201
         goal_id = goal_response.json()["id"]
+        user_id = client.get("/api/users/me", headers=headers).json()["id"]
+        assert client.post("/api/users/me/consent", headers=headers).status_code == 200
 
         response = client.delete("/api/users/me", headers=headers)
         assert response.status_code == 204
@@ -179,12 +181,14 @@ class TestAccountDeletion:
         with pytest.raises(FileNotFoundError):
             get_storage().load(audio_ref)
 
-        # Rows are gone.
+        # Rows are gone (including consent rows, M5 §4.4).
         db = SessionLocal()
         try:
-            assert db.query(User).filter(User.email == email).first() is None
+            user = db.query(User).filter(User.email == email).first()
+            assert user is None
             assert db.get(VoiceSession, session_id) is None
             assert db.get(Recording, recording_id) is None
             assert db.get(Goal, goal_id) is None
+            assert db.query(UserConsent).filter(UserConsent.user_id == user_id).first() is None
         finally:
             db.close()
