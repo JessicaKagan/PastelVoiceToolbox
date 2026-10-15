@@ -24,6 +24,7 @@
 | **Stimulus examples for newer users** | Post-MVP: show what each stimulus sounds like (e.g., an /a/ audio example, how the IPA vowel is used in a word) before recording. Most helpful for users unfamiliar with phonetic terms. | M3 §9 (review) |
 | **Raw-audio opt-in preference (options screen)** | M5 makes raw-audio opt-in a per-session choice. Future: a user-level default (on/off) in an options screen that pre-fills the session toggle, so users don't re-choose every session. | M5 §5.2 (review) |
 | **Opt-in to retain audio on failed sessions** | M5 deletes non-opted-in raw audio at any terminal state (analyzed or failed), honoring the opt-out. Future: allow users to explicitly opt into retaining audio when analysis fails, to help debugging/support. | M5 §4.2 (review) |
+| **Noise detection and reduction** | Post-MVP: Warn the user if their recordings are noisy enough to interfere with voiced frame or formant confidence checks et al. Future: Investigate automated noise reduction using Parselmouth | M5 (added by developer)
 
 ---
 
