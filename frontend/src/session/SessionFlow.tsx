@@ -11,6 +11,10 @@
 //   the same trial rather than advancing.
 // - The mic stream and recorder are cleaned up on unmount (stop tracks, close
 //   the AudioContext) so the mic light turns off when leaving the screen.
+// - Raw-audio opt-in (M5 §5.2): a consent step between mic access and the
+//   trials lets the user choose whether to keep a copy of the recordings
+//   (default off). The choice is sent as `raw_audio_opt_in` at session
+//   creation.
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -33,7 +37,7 @@ const MIN_DURATION_SECONDS = 1.5;
 // Below this RMS the recording is effectively silent.
 const MIN_RMS = 0.01;
 
-type Phase = 'mic' | 'trials' | 'rating' | 'analyzing' | 'done';
+type Phase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
 
 export function SessionFlow() {
     const [phase, setPhase] = useState<Phase>('mic');
@@ -44,6 +48,8 @@ export function SessionFlow() {
     const [isRecording, setIsRecording] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isRatingSubmitting, setIsRatingSubmitting] = useState(false);
+    const [keepRecordings, setKeepRecordings] = useState(false);
+    const [isStartingSession, setIsStartingSession] = useState(false);
     const [flowError, setFlowError] = useState<string | null>(null);
     const recorderRef = useRef<Recorder | null>(null);
 
@@ -66,22 +72,29 @@ export function SessionFlow() {
         try {
             const micStream = await requestMicrophone();
             setStream(micStream);
+            setPhase('consent');
         } catch {
             setMicError(
                 'Microphone access was denied. Please allow it in your browser and try again.',
             );
-            return;
         }
+    };
+
+    const handleStartSession = async () => {
+        setFlowError(null);
+        setIsStartingSession(true);
         try {
-            const session = await createSession();
+            const session = await createSession({ rawAudioOptIn: keepRecordings });
             setSessionId(session.id);
             setPhase('trials');
         } catch (err) {
-            setMicError(
+            setFlowError(
                 err instanceof ApiError
                     ? err.message
                     : 'Could not start a session. Please try again.',
             );
+        } finally {
+            setIsStartingSession(false);
         }
     };
 
@@ -174,6 +187,42 @@ export function SessionFlow() {
                             </p>
                         )}
                         <Button onClick={handleAllowMicrophone}>Allow microphone</Button>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+
+    if (phase === 'consent') {
+        return (
+            <div className="flex min-h-svh items-center justify-center p-4">
+                <Card className="w-full max-w-md">
+                    <CardHeader>
+                        <CardTitle>Keep your recordings?</CardTitle>
+                        <CardDescription>Choose what happens to your audio</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-4">
+                        <p className="text-sm text-muted-foreground">
+                            By default we analyze your recordings, keep the measurements, and then
+                            delete the audio. Turn this on if you'd like us to keep a copy of the
+                            recordings too.
+                        </p>
+                        <label className="flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={keepRecordings}
+                                onChange={(event) => setKeepRecordings(event.target.checked)}
+                            />
+                            Keep a copy of my recordings
+                        </label>
+                        {flowError && (
+                            <p role="alert" aria-live="polite" className="text-sm text-destructive">
+                                {flowError}
+                            </p>
+                        )}
+                        <Button onClick={handleStartSession} disabled={isStartingSession}>
+                            {isStartingSession ? 'Starting…' : 'Start session'}
+                        </Button>
                     </CardContent>
                 </Card>
             </div>

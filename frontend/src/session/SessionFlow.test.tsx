@@ -40,6 +40,7 @@ const SESSION = {
     id: 1,
     user_session_number: 1,
     stimulus_set_version: 1,
+    raw_audio_opt_in: false,
     self_rating: null,
     status: 'pending',
     created_at: '',
@@ -85,8 +86,12 @@ describe('SessionFlow', () => {
         const user = userEvent.setup();
         renderFlow();
 
-        // Mic gate
+        // Mic gate → raw-audio consent (default off) → trials
         await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
+        );
+        await user.click(screen.getByRole('button', { name: /start session/i }));
         await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
 
         // Three trials, each a separate upload
@@ -121,6 +126,10 @@ describe('SessionFlow', () => {
         renderFlow();
 
         await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
+        );
+        await user.click(screen.getByRole('button', { name: /start session/i }));
         await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
 
         await user.click(screen.getByRole('button', { name: /start recording/i }));
@@ -129,6 +138,37 @@ describe('SessionFlow', () => {
         await waitFor(() => expect(screen.getByText(/too short/i)).toBeInTheDocument());
         expect(mockUploadRecording).not.toHaveBeenCalled();
         expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument();
+    });
+
+    it('creates the session with the raw-audio opt-in from the toggle', async () => {
+        const user = userEvent.setup();
+        renderFlow();
+
+        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        const toggle = await screen.findByRole('checkbox', {
+            name: /keep a copy of my recordings/i,
+        });
+        await user.click(toggle);
+        await user.click(screen.getByRole('button', { name: /start session/i }));
+
+        await waitFor(() =>
+            expect(mockCreateSession).toHaveBeenCalledWith({ rawAudioOptIn: true }),
+        );
+    });
+
+    it('defaults the raw-audio opt-in to off', async () => {
+        const user = userEvent.setup();
+        renderFlow();
+
+        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
+        );
+        await user.click(screen.getByRole('button', { name: /start session/i }));
+
+        await waitFor(() =>
+            expect(mockCreateSession).toHaveBeenCalledWith({ rawAudioOptIn: false }),
+        );
     });
 
     it('shows a graceful denial message when mic access is refused', async () => {

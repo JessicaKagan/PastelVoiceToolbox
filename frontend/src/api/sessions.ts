@@ -1,4 +1,4 @@
-// Session API calls (M3 ticket §9, M4 ticket §4.2).
+// Session API calls (M3 ticket §9, M4 ticket §4.2, M5 ticket §5.2).
 //
 // DESIGN NOTES
 // ------------
@@ -21,13 +21,28 @@ export interface Session {
     // meaningless to a user, so the UI displays this instead.
     user_session_number: number;
     stimulus_set_version: number;
+    // Whether raw audio is retained for this session (M5 §5.2).
+    raw_audio_opt_in: boolean;
     self_rating: Record<string, number> | null;
     status: string;
     created_at: string;
 }
 
-export function createSession(stimulusSetVersion = 1): Promise<Session> {
-    return api.post<Session>('/sessions', { stimulus_set_version: stimulusSetVersion });
+export interface CreateSessionInput {
+    // Raw-audio opt-in (M5 §5.2): default off — the backend deletes the audio
+    // at the session's terminal state unless the user opted in.
+    rawAudioOptIn?: boolean;
+    stimulusSetVersion?: number;
+}
+
+export function createSession({
+    rawAudioOptIn = false,
+    stimulusSetVersion = 1,
+}: CreateSessionInput = {}): Promise<Session> {
+    return api.post<Session>('/sessions', {
+        stimulus_set_version: stimulusSetVersion,
+        raw_audio_opt_in: rawAudioOptIn,
+    });
 }
 
 export function uploadRecording(
