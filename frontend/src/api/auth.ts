@@ -1,4 +1,4 @@
-// Auth API calls (M3 ticket §7).
+// Auth API calls (M3 ticket §7; M5 §4.5).
 //
 // DESIGN NOTE
 // -----------
@@ -20,4 +20,10 @@ export function register(email: string, password: string): Promise<AuthResponse>
 
 export function login(email: string, password: string): Promise<AuthResponse> {
     return api.post<AuthResponse>('/auth/login', { email, password });
+}
+
+// Logout (M5 §4.5): the backend clears the httpOnly refresh cookie and
+// invalidates the stored token. Cookie-authenticated, so no body is needed.
+export function logout(): Promise<void> {
+    return api.post<void>('/auth/logout');
 }
