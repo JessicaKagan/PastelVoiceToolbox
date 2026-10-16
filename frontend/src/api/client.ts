@@ -11,11 +11,13 @@
 //   status text.
 // - 204 responses (delete) return `undefined` rather than trying to parse a
 //   JSON body that doesn't exist.
-// - Session expiry (M4): a 401 on a request that carried a token means the
-//   token is invalid/expired. The registered handler (set by AuthContext)
-//   clears the token and redirects to /login. A 401 WITHOUT a token (e.g., a
-//   failed login attempt) is bad credentials, not an expired session — the
-//   handler must NOT fire.
+// - Session expiry (M5 §5.1): a 401 on a request that carried a token means
+//   the access token is invalid/expired. The client refreshes once (sharing a
+//   single refresh across concurrent 401s) and retries the original request
+//   once with the new token. If the refresh fails, the registered handler (set
+//   by AuthContext) clears the token and redirects to /login. A 401 WITHOUT a
+//   token (e.g., a failed login attempt) is bad credentials, not an expired
+//   session — the handler must NOT fire.
 // - WHY a callback (M4 review): the client is a plain module, not a React
 //   component — it cannot call useAuth() or useNavigate(). The callback is
 //   the minimal seam: the client stays transport-only (it detects the 401 and
@@ -25,7 +27,7 @@
 //   would couple a plain module to routing; a global event would be more
 //   indirect and harder to test. The callback is explicit and testable.
 
-import { getToken } from '../auth/token';
+import { clearToken, getToken, setToken } from '../auth/token';
 
 const BASE_URL = '/api';
 
@@ -44,7 +46,43 @@ export class ApiError extends Error {
     }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// --- Refresh (M5 §5.1) -----------------------------------------------------
+// The refresh token is an httpOnly cookie, so the refresh request carries NO
+// Authorization header — it is cookie-authenticated. Single-flight: concurrent
+// callers (boot restore + any 401s) share one in-flight refresh, so the
+// rotating refresh token is only consumed once.
+let refreshPromise: Promise<string | null> | null = null;
+
+async function postRefresh(): Promise<string | null> {
+    try {
+        const response = await fetch(`${BASE_URL}/auth/refresh`, { method: 'POST' });
+        if (!response.ok) {
+            return null;
+        }
+        const body = (await response.json()) as { access_token: string };
+        return body.access_token;
+    } catch {
+        return null;
+    }
+}
+
+function refreshAccessToken(): Promise<string | null> {
+    if (refreshPromise === null) {
+        refreshPromise = postRefresh().finally(() => {
+            refreshPromise = null;
+        });
+    }
+    return refreshPromise;
+}
+
+// Boot restore (M5 §5.1): called by AuthProvider on mount when there is no
+// in-memory token. Returns the restored access token, or null when there is no
+// valid session. Does not mutate token state — the caller decides.
+export function refreshSession(): Promise<string | null> {
+    return refreshAccessToken();
+}
+
+async function send(path: string, options: RequestInit): Promise<Response> {
     // FormData (audio uploads) must NOT get a Content-Type header: the browser
     // sets the multipart boundary itself. JSON bodies get application/json.
     const isFormData = options.body instanceof FormData;
@@ -56,13 +94,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     if (token) {
         headers['Authorization'] = `Bearer ${token}`;
     }
+    return fetch(`${BASE_URL}${path}`, { ...options, headers });
+}
 
-    const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
-
+async function parse<T>(response: Response): Promise<T> {
     if (!response.ok) {
-        if (response.status === 401 && token) {
-            unauthorizedHandler?.();
-        }
         let detail = response.statusText;
         try {
             const body = await response.json();
@@ -72,11 +108,33 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
         }
         throw new ApiError(response.status, detail);
     }
-
     if (response.status === 204) {
         return undefined as T;
     }
     return (await response.json()) as T;
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    let response = await send(path, options);
+
+    // Session expiry (M5 §5.1): a 401 on a request that carried a token means
+    // the access token is invalid/expired. Refresh once (shared across
+    // concurrent 401s) and retry the original request once with the new token.
+    // If the refresh fails, the session is over: clear the token and let the
+    // registered handler redirect to /login. A 401 WITHOUT a token (e.g., a
+    // failed login) is bad credentials, not an expired session.
+    if (response.status === 401 && getToken()) {
+        const newToken = await refreshAccessToken();
+        if (newToken !== null) {
+            setToken(newToken);
+            response = await send(path, options);
+        } else {
+            clearToken();
+            unauthorizedHandler?.();
+        }
+    }
+
+    return parse<T>(response);
 }
 
 export const api = {

@@ -12,6 +12,10 @@
 //   /onboarding instead of /.
 // - `PublicOnly` keeps authenticated users off the auth screens; `RequireAuth`
 //   (added in Unit 5) protects onboarding/session routes from anonymous users.
+// - Boot gate (M5 §5.1): while the boot refresh is in flight we don't yet know
+//   whether a session exists, so redirecting would be wrong (it would bounce a
+//   logged-in user to /login on every reload). Both guards render a neutral
+//   placeholder until `booted` is true.
 
 import { Navigate, Outlet } from 'react-router-dom';
 
@@ -21,8 +25,23 @@ interface GuardProps {
     redirectTo?: string;
 }
 
+// Neutral placeholder shown while the boot refresh settles (M5 §5.1).
+function Booting() {
+    return (
+        <div
+            data-testid="auth-booting"
+            className="flex min-h-svh items-center justify-center p-4 text-muted-foreground"
+        >
+            Loading…
+        </div>
+    );
+}
+
 export function PublicOnly({ redirectTo = '/' }: GuardProps) {
-    const { token } = useAuth();
+    const { token, booted } = useAuth();
+    if (!booted) {
+        return <Booting />;
+    }
     if (token !== null) {
         return <Navigate to={redirectTo} replace />;
     }
@@ -30,7 +49,10 @@ export function PublicOnly({ redirectTo = '/' }: GuardProps) {
 }
 
 export function RequireAuth({ redirectTo = '/login' }: GuardProps) {
-    const { token } = useAuth();
+    const { token, booted } = useAuth();
+    if (!booted) {
+        return <Booting />;
+    }
     if (token === null) {
         return <Navigate to={redirectTo} replace />;
     }
