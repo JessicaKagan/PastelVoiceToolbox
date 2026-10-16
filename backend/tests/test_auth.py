@@ -1,4 +1,4 @@
-"""Tests for auth: register, login, JWT (M2 ticket §6)."""
+"""Tests for auth: register, login, JWT (M2 ticket �6)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ class TestRegister:
     def test_register_returns_token(self, client):
         response = client.post(
             "/api/auth/register",
-            json={"email": "alex@example.com", "password": "password123"},
+            json={"email": "alex@example.com", "password": "password123456"},
         )
         assert response.status_code == 201
         body = response.json()
@@ -15,7 +15,7 @@ class TestRegister:
         assert body["access_token"]
 
     def test_duplicate_email_conflicts(self, client):
-        payload = {"email": "dup@example.com", "password": "password123"}
+        payload = {"email": "dup@example.com", "password": "password123456"}
         assert client.post("/api/auth/register", json=payload).status_code == 201
         assert client.post("/api/auth/register", json=payload).status_code == 409
 
@@ -31,11 +31,11 @@ class TestLogin:
     def test_login_success(self, client):
         client.post(
             "/api/auth/register",
-            json={"email": "login@example.com", "password": "password123"},
+            json={"email": "login@example.com", "password": "password123456"},
         )
         response = client.post(
             "/api/auth/login",
-            json={"email": "login@example.com", "password": "password123"},
+            json={"email": "login@example.com", "password": "password123456"},
         )
         assert response.status_code == 200
         assert response.json()["access_token"]
@@ -43,7 +43,7 @@ class TestLogin:
     def test_wrong_password_rejected(self, client):
         client.post(
             "/api/auth/register",
-            json={"email": "wrong@example.com", "password": "password123"},
+            json={"email": "wrong@example.com", "password": "password123456"},
         )
         response = client.post(
             "/api/auth/login",
@@ -63,12 +63,12 @@ class TestTokenProtection:
 
 
 class TestRefreshTokens:
-    """In-memory access + httpOnly refresh cookie (M5 ticket §4.5)."""
+    """In-memory access + httpOnly refresh cookie (M5 ticket �4.5)."""
 
     def _register(self, client, email="refresh@example.com") -> None:
         response = client.post(
             "/api/auth/register",
-            json={"email": email, "password": "password123"},
+            json={"email": email, "password": "password123456"},
         )
         assert response.status_code == 201
 
@@ -76,7 +76,7 @@ class TestRefreshTokens:
         self._register(client)
         response = client.post(
             "/api/auth/login",
-            json={"email": "refresh@example.com", "password": "password123"},
+            json={"email": "refresh@example.com", "password": "password123456"},
         )
         assert response.status_code == 200
         set_cookie = response.headers.get("set-cookie", "").lower()
@@ -88,7 +88,7 @@ class TestRefreshTokens:
         self._register(client)
         client.post(
             "/api/auth/login",
-            json={"email": "refresh@example.com", "password": "password123"},
+            json={"email": "refresh@example.com", "password": "password123456"},
         )
         response = client.post("/api/auth/refresh")
         assert response.status_code == 200
@@ -98,7 +98,7 @@ class TestRefreshTokens:
         self._register(client)
         login = client.post(
             "/api/auth/login",
-            json={"email": "refresh@example.com", "password": "password123"},
+            json={"email": "refresh@example.com", "password": "password123456"},
         )
         old_token = login.cookies.get("refresh_token")
         assert old_token
@@ -119,7 +119,7 @@ class TestRefreshTokens:
         self._register(client)
         client.post(
             "/api/auth/login",
-            json={"email": "refresh@example.com", "password": "password123"},
+            json={"email": "refresh@example.com", "password": "password123456"},
         )
         response = client.post(
             "/api/auth/refresh", headers={"origin": "http://evil.example"}
@@ -130,7 +130,7 @@ class TestRefreshTokens:
         self._register(client)
         client.post(
             "/api/auth/login",
-            json={"email": "refresh@example.com", "password": "password123"},
+            json={"email": "refresh@example.com", "password": "password123456"},
         )
         assert client.post("/api/auth/logout").status_code == 204
         assert client.post("/api/auth/refresh").status_code == 401

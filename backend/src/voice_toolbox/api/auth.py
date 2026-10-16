@@ -30,7 +30,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8)
+    # M5 ticket §3.7: min 12 chars (matches the M3 "min 8" → M5 bump decision).
+    password: str = Field(min_length=12)
 
 
 class LoginRequest(BaseModel):

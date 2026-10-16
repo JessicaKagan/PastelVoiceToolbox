@@ -251,7 +251,7 @@ def client():
 def auth_headers(client):
     """Register a user and return Authorization headers."""
 
-    def _make(email: str = "user@example.com", password: str = "password123") -> dict:
+    def _make(email: str = "user@example.com", password: str = "password123456") -> dict:
         response = client.post(
             "/api/auth/register",
             json={"email": email, "password": password},
@@ -276,7 +276,7 @@ def registered_user(client):
         email = email or f"user-{uuid4().hex}@example.com"
         response = client.post(
             "/api/auth/register",
-            json={"email": email, "password": "password123"},
+            json={"email": email, "password": "password123456"},
         )
         assert response.status_code == 201, response.text
         token = response.json()["access_token"]
