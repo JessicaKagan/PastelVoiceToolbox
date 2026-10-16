@@ -98,7 +98,7 @@ def main() -> None:
     email = f"e2e-{int(time.time())}@example.com"
 
     # 1. Register
-    status, body = request("POST", "/auth/register", {"email": email, "password": "password123"})
+    status, body = request("POST", "/auth/register", {"email": email, "password": "password123456"})
     check("register returns 201 + token", status == 201 and body.get("access_token"), body)
     token = body["access_token"]
 
