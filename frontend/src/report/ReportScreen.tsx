@@ -11,7 +11,11 @@
 //   the same /a/ stimulus, so the first is representative). A 404 means the
 //   raw audio wasn't retained (M5 §5.3), so the card explains that instead of
 //   showing an empty chart.
+// - Deletion UX (M5 §5.4): each trial has a Delete action that soft-deletes
+//   the recording and swaps to a "Deleted — Undo" affordance (no warning
+//   dialog). Deleted trials are excluded from the session medians.
 
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -26,7 +30,7 @@ import {
 
 import { ApiError } from '../api/client';
 import { getDashboard } from '../api/dashboard';
-import { getContour, getReport } from '../api/sessions';
+import { deleteRecording, getContour, getReport, undeleteRecording } from '../api/sessions';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { formatValue } from '../lib/format';
@@ -41,6 +45,8 @@ const CHECK_LABELS: Record<string, string> = {
 export function ReportScreen() {
     const { sessionId: sessionIdParam } = useParams();
     const sessionId = Number(sessionIdParam);
+    const [deletedIds, setDeletedIds] = useState<Set<number>>(new Set());
+    const [actionError, setActionError] = useState<string | null>(null);
 
     const reportQuery = useQuery({
         queryKey: ['report', sessionId],
@@ -68,6 +74,34 @@ export function ReportScreen() {
             !(error instanceof ApiError && error.status === 404) && failureCount < 3,
     });
 
+    const handleDelete = async (recordingId: number) => {
+        setActionError(null);
+        try {
+            await deleteRecording(recordingId);
+            setDeletedIds((previous) => new Set(previous).add(recordingId));
+        } catch (err) {
+            setActionError(
+                err instanceof ApiError ? err.message : 'Could not delete the recording.',
+            );
+        }
+    };
+
+    const handleUndo = async (recordingId: number) => {
+        setActionError(null);
+        try {
+            await undeleteRecording(recordingId);
+            setDeletedIds((previous) => {
+                const next = new Set(previous);
+                next.delete(recordingId);
+                return next;
+            });
+        } catch (err) {
+            setActionError(
+                err instanceof ApiError ? err.message : 'Could not restore the recording.',
+            );
+        }
+    };
+
     if (reportQuery.isLoading) {
         return (
             <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
@@ -84,7 +118,11 @@ export function ReportScreen() {
     }
 
     const report = reportQuery.data;
-    const currentFeatures = medianFeatures(report.recordings);
+    // Soft-deleted recordings (M5 §5.4) are excluded from the session medians.
+    const activeRecordings = report.recordings.filter(
+        (recording) => !deletedIds.has(recording.id),
+    );
+    const currentFeatures = medianFeatures(activeRecordings);
     const baselineFeatures = baselineQuery.data
         ? medianFeatures(baselineQuery.data.recordings)
         : null;
@@ -111,6 +149,12 @@ export function ReportScreen() {
                 </Button>
             </div>
 
+            {actionError && (
+                <p role="alert" aria-live="polite" className="text-sm text-destructive">
+                    {actionError}
+                </p>
+            )}
+
             <Card data-testid="report-quality">
                 <CardHeader>
                     <CardTitle>Quality</CardTitle>
@@ -123,9 +167,32 @@ export function ReportScreen() {
                                 key={recording.id}
                                 data-testid={`quality-trial-${index}`}
                                 data-checks={JSON.stringify(checks)}
+                                data-deleted={deletedIds.has(recording.id)}
                                 className="flex flex-col gap-1"
                             >
-                                <p className="text-sm font-medium">Trial {index + 1}</p>
+                                <div className="flex items-center justify-between">
+                                    <p className="text-sm font-medium">Trial {index + 1}</p>
+                                    {deletedIds.has(recording.id) ? (
+                                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                            <span>Deleted</span>
+                                            <Button
+                                                variant="link"
+                                                size="sm"
+                                                onClick={() => handleUndo(recording.id)}
+                                            >
+                                                Undo
+                                            </Button>
+                                        </div>
+                                    ) : (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => handleDelete(recording.id)}
+                                        >
+                                            Delete
+                                        </Button>
+                                    )}
+                                </div>
                                 <div className="flex flex-wrap gap-3 text-sm">
                                     {Object.entries(checks).map(([checkName, result]) => (
                                         <span

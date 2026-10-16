@@ -8,17 +8,23 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
 import { getDashboard } from '../api/dashboard';
-import { getContour, getReport } from '../api/sessions';
+import { deleteRecording, getContour, getReport, undeleteRecording } from '../api/sessions';
 import { ReportScreen } from './ReportScreen';
 
 vi.mock('../api/dashboard', () => ({ getDashboard: vi.fn() }));
-vi.mock('../api/sessions', () => ({ getReport: vi.fn(), getContour: vi.fn() }));
+vi.mock('../api/sessions', () => ({
+    getReport: vi.fn(),
+    getContour: vi.fn(),
+    deleteRecording: vi.fn(),
+    undeleteRecording: vi.fn(),
+}));
 // Recharts' ResponsiveContainer needs ResizeObserver (absent in jsdom); stub
 // the chart components so the screen's logic is what gets tested.
 vi.mock('recharts', () => ({
@@ -34,6 +40,8 @@ vi.mock('recharts', () => ({
 const mockGetDashboard = vi.mocked(getDashboard);
 const mockGetReport = vi.mocked(getReport);
 const mockGetContour = vi.mocked(getContour);
+const mockDeleteRecording = vi.mocked(deleteRecording);
+const mockUndeleteRecording = vi.mocked(undeleteRecording);
 
 function renderReport() {
     const queryClient = new QueryClient();
@@ -79,6 +87,8 @@ describe('ReportScreen', () => {
             times: [0, 0.01],
             values: [200, 201],
         });
+        mockDeleteRecording.mockResolvedValue(undefined);
+        mockUndeleteRecording.mockResolvedValue(undefined);
     });
 
     it('renders per-trial quality, median features, and the pitch contour', async () => {
@@ -152,5 +162,52 @@ describe('ReportScreen', () => {
             await within(contourCard).findByText(/raw audio was not retained/i),
         ).toBeInTheDocument();
         expect(within(contourCard).queryByTestId('line-chart')).not.toBeInTheDocument();
+    });
+
+    it('soft-deletes a trial and offers undo', async () => {
+        const user = userEvent.setup();
+        renderReport();
+
+        const firstTrial = await screen.findByTestId('quality-trial-0');
+        await user.click(within(firstTrial).getByRole('button', { name: /delete/i }));
+
+        await waitFor(() => expect(mockDeleteRecording).toHaveBeenCalledWith(1));
+        await waitFor(() =>
+            expect(within(firstTrial).getByRole('button', { name: /undo/i })).toBeInTheDocument(),
+        );
+        expect(firstTrial.dataset.deleted).toBe('true');
+    });
+
+    it('restores a deleted trial on undo', async () => {
+        const user = userEvent.setup();
+        renderReport();
+
+        const firstTrial = await screen.findByTestId('quality-trial-0');
+        await user.click(within(firstTrial).getByRole('button', { name: /delete/i }));
+        await waitFor(() =>
+            expect(within(firstTrial).getByRole('button', { name: /undo/i })).toBeInTheDocument(),
+        );
+
+        await user.click(within(firstTrial).getByRole('button', { name: /undo/i }));
+
+        await waitFor(() => expect(mockUndeleteRecording).toHaveBeenCalledWith(1));
+        await waitFor(() =>
+            expect(within(firstTrial).getByRole('button', { name: /delete/i })).toBeInTheDocument(),
+        );
+        expect(firstTrial.dataset.deleted).toBe('false');
+    });
+
+    it('excludes a deleted trial from the session medians', async () => {
+        const user = userEvent.setup();
+        renderReport();
+
+        // Median f0 of [200, 220] = 210 before deletion.
+        await waitFor(() => expect(screen.getByTestId('feature-f0').dataset.value).toBe('210'));
+
+        const firstTrial = await screen.findByTestId('quality-trial-0');
+        await user.click(within(firstTrial).getByRole('button', { name: /delete/i }));
+
+        // After deleting the 200 Hz trial, the median is the remaining 220.
+        await waitFor(() => expect(screen.getByTestId('feature-f0').dataset.value).toBe('220'));
     });
 });

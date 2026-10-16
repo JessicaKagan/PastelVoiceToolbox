@@ -1,4 +1,4 @@
-// Session API calls (M3 ticket §9, M4 ticket §4.2, M5 ticket §5.2).
+// Session API calls (M3 ticket §9, M4 ticket §4.2, M5 ticket §5.2, §5.4).
 //
 // DESIGN NOTES
 // ------------
@@ -56,6 +56,16 @@ export function uploadRecording(
         `/sessions/${sessionId}/recordings?stimulus_id=${stimulusId}`,
         formData,
     );
+}
+
+// Soft-delete a recording (M5 §5.4): undo-friendly — the row and audio stay
+// until the grace period elapses, so `undeleteRecording` can restore it.
+export function deleteRecording(recordingId: number): Promise<void> {
+    return api.delete<void>(`/recordings/${recordingId}`);
+}
+
+export function undeleteRecording(recordingId: number): Promise<void> {
+    return api.post<void>(`/recordings/${recordingId}/undelete`);
 }
 
 export function submitRatings(
