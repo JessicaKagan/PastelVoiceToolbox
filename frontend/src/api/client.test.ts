@@ -3,8 +3,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { setToken } from '../auth/token';
-import { api, setUnauthorizedHandler } from './client';
+import { clearToken, getToken, setToken } from '../auth/token';
+import { api, refreshSession, setUnauthorizedHandler } from './client';
 
 function jsonResponse(status: number, body: unknown, statusText = '') {
     return {
@@ -17,7 +17,9 @@ function jsonResponse(status: number, body: unknown, statusText = '') {
 
 describe('api client', () => {
     beforeEach(() => {
-        localStorage.clear();
+        // The access token is in-memory (M5 U8), so clearing localStorage no
+        // longer resets it — clear the module state directly.
+        clearToken();
         setUnauthorizedHandler(null);
     });
 
@@ -93,7 +95,42 @@ describe('api client', () => {
         await expect(api.delete('/recordings/1')).resolves.toBeUndefined();
     });
 
-    it('fires the unauthorized handler on a 401 with a token attached', async () => {
+    it('refreshes once and retries the original request with the new token', async () => {
+        setToken('expired-jwt');
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse(401, { detail: 'expired' }))
+            .mockResolvedValueOnce(jsonResponse(200, { access_token: 'fresh-jwt' }))
+            .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(api.get('/goals')).resolves.toEqual({ ok: true });
+
+        // 1st call: original (expired) → 401; 2nd: refresh; 3rd: retry.
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        const [refreshUrl] = fetchMock.mock.calls[1];
+        expect(refreshUrl).toBe('/api/auth/refresh');
+        const [, retryOptions] = fetchMock.mock.calls[2];
+        expect(retryOptions.headers.Authorization).toBe('Bearer fresh-jwt');
+    });
+
+    it('shares a single refresh across concurrent 401s', async () => {
+        setToken('expired-jwt');
+        const fetchMock = vi.fn().mockImplementation((url: string) => {
+            if (url === '/api/auth/refresh') {
+                return Promise.resolve(jsonResponse(200, { access_token: 'fresh-jwt' }));
+            }
+            return Promise.resolve(jsonResponse(401, { detail: 'expired' }));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        await Promise.allSettled([api.get('/goals'), api.get('/goals')]);
+
+        const refreshCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/auth/refresh');
+        expect(refreshCalls).toHaveLength(1);
+    });
+
+    it('clears the token and fires the unauthorized handler when the refresh fails', async () => {
         setToken('expired-jwt');
         const handler = vi.fn();
         setUnauthorizedHandler(handler);
@@ -108,6 +145,7 @@ describe('api client', () => {
 
         await expect(api.get('/goals')).rejects.toThrow();
         expect(handler).toHaveBeenCalledTimes(1);
+        expect(getToken()).toBeNull();
     });
 
     it('does not fire the unauthorized handler on a 401 without a token', async () => {
@@ -125,5 +163,44 @@ describe('api client', () => {
 
         await expect(api.post('/auth/login', {})).rejects.toThrow();
         expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('refreshSession posts to /auth/refresh without an Authorization header', async () => {
+        setToken('stale-jwt');
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue(jsonResponse(200, { access_token: 'new-jwt' }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const token = await refreshSession();
+
+        expect(token).toBe('new-jwt');
+        const [url, options] = fetchMock.mock.calls[0];
+        expect(url).toBe('/api/auth/refresh');
+        expect(options.method).toBe('POST');
+        // Cookie-authenticated: the stale in-memory token must NOT be sent.
+        expect(options.headers).toBeUndefined();
+    });
+
+    it('refreshSession returns null when there is no valid session', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(jsonResponse(401, { detail: 'Missing refresh token' })),
+        );
+
+        await expect(refreshSession()).resolves.toBeNull();
+    });
+
+    it('shares a single refresh across concurrent callers', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue(jsonResponse(200, { access_token: 'new-jwt' }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const [first, second] = await Promise.all([refreshSession(), refreshSession()]);
+
+        expect(first).toBe('new-jwt');
+        expect(second).toBe('new-jwt');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });
