@@ -147,6 +147,9 @@ export function DashboardScreen() {
                     <Button asChild variant="outline">
                         <Link to="/goals">Manage goals</Link>
                     </Button>
+                    <Button asChild variant="outline">
+                        <Link to="/settings">Settings</Link>
+                    </Button>
                     <Button asChild>
                         <Link to="/session">Start a session</Link>
                     </Button>

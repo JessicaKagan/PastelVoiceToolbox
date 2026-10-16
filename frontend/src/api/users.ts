@@ -1,4 +1,4 @@
-// User profile API calls (M3 ticket §7.3).
+// User profile API calls (M3 ticket §7.3, M5 ticket §5.4).
 //
 // DESIGN NOTES
 // ------------
@@ -21,4 +21,10 @@ export function getMe(): Promise<UserProfile> {
 
 export function acceptConsent(): Promise<UserProfile> {
     return api.post<UserProfile>('/users/me/consent');
+}
+
+// Delete the account and all data immediately (M5 §5.4). Irreversible — the
+// settings screen confirms first.
+export function deleteAccount(): Promise<void> {
+    return api.delete<void>('/users/me');
 }

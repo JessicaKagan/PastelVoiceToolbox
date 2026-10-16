@@ -24,6 +24,7 @@ import { RegisterScreen } from './auth/RegisterScreen';
 import { Button } from './components/ui/button';
 import { OnboardingFlow } from './onboarding/OnboardingFlow';
 import { SessionFlow } from './session/SessionFlow';
+import { SettingsScreen } from './settings/SettingsScreen';
 
 // The M4 reporting screens are code-split: Recharts is heavy, and these
 // screens aren't needed until a user has completed a session. They load on
@@ -130,6 +131,7 @@ export default function App() {
                         <Route path="/dashboard" element={<DashboardScreen />} />
                         <Route path="/sessions/:sessionId/report" element={<ReportScreen />} />
                         <Route path="/goals" element={<GoalManagementScreen />} />
+                        <Route path="/settings" element={<SettingsScreen />} />
                     </Route>
                     <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
