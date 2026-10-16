@@ -8,7 +8,9 @@
 // - The baseline comparison is computed client-side (M4 decision): fetch the
 //   baseline session's report and diff per-feature medians. No backend change.
 // - The contour is fetched on demand for the first recording (all trials are
-//   the same /a/ stimulus, so the first is representative).
+//   the same /a/ stimulus, so the first is representative). A 404 means the
+//   raw audio wasn't retained (M5 §5.3), so the card explains that instead of
+//   showing an empty chart.
 
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
@@ -22,6 +24,7 @@ import {
     YAxis,
 } from 'recharts';
 
+import { ApiError } from '../api/client';
 import { getDashboard } from '../api/dashboard';
 import { getContour, getReport } from '../api/sessions';
 import { Button } from '../components/ui/button';
@@ -60,6 +63,9 @@ export function ReportScreen() {
         queryKey: ['contour', sessionId, firstRecordingId],
         queryFn: () => getContour(sessionId, firstRecordingId as number),
         enabled: firstRecordingId !== undefined,
+        // A 404 means the raw audio wasn't retained (M5 §5.3) — retrying won't help.
+        retry: (failureCount, error) =>
+            !(error instanceof ApiError && error.status === 404) && failureCount < 3,
     });
 
     if (reportQuery.isLoading) {
@@ -88,6 +94,8 @@ export function ReportScreen() {
               f0: contourQuery.data.values[index],
           }))
         : [];
+    const contourUnavailable =
+        contourQuery.error instanceof ApiError && contourQuery.error.status === 404;
 
     return (
         <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-4">
@@ -224,6 +232,10 @@ export function ReportScreen() {
                                 />
                             </LineChart>
                         </ResponsiveContainer>
+                    ) : contourUnavailable ? (
+                        <p className="text-sm text-muted-foreground">
+                            Contour unavailable — raw audio was not retained.
+                        </p>
                     ) : (
                         <p className="text-sm text-muted-foreground">
                             {contourQuery.isLoading ? 'Loading contour…' : 'No contour available.'}

@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../api/client';
 import { getDashboard } from '../api/dashboard';
 import { getContour, getReport } from '../api/sessions';
 import { ReportScreen } from './ReportScreen';
@@ -139,5 +140,17 @@ describe('ReportScreen', () => {
             expect(screen.getByTestId('feature-f0').dataset.delta).toBe('+10'),
         );
         expect(screen.getByTestId('feature-f1').dataset.delta).toBe('+0');
+    });
+
+    it('explains that the contour is unavailable when the audio was not retained', async () => {
+        mockGetContour.mockRejectedValue(new ApiError(404, 'Contour unavailable'));
+
+        renderReport();
+
+        const contourCard = await screen.findByTestId('report-contour');
+        expect(
+            await within(contourCard).findByText(/raw audio was not retained/i),
+        ).toBeInTheDocument();
+        expect(within(contourCard).queryByTestId('line-chart')).not.toBeInTheDocument();
     });
 });
