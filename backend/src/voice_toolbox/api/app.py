@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
     finally:
         db.close()
 
-    app = FastAPI(title="Voice Toolbox API", version="0.1.0")
+    app = FastAPI(title="Pastel Voice Toolbox API", version="0.1.0")
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(goals.router, prefix=API_PREFIX)
     app.include_router(sessions.router, prefix=API_PREFIX)
