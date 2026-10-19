@@ -102,13 +102,25 @@ def main() -> None:
     check("register returns 201 + token", status == 201 and body.get("access_token"), body)
     token = body["access_token"]
 
-    # 2. Profile (consent not yet accepted)
+    # 2. Profile (consent not yet accepted): the accepted version is null but
+    #    the current code version is exposed (M5 §5.5) for the re-prompt
+    #    comparison — bumping CONSENT_VERSION makes the frontend re-prompt.
     status, me = request("GET", "/users/me", token=token)
     check("GET /users/me returns consent_accepted_at=null", status == 200 and me.get("consent_accepted_at") is None, me)
+    check(
+        "profile exposes current_consent_version before acceptance",
+        me.get("consent_version") is None and me.get("current_consent_version") == 1,
+        me,
+    )
 
-    # 3. Accept consent
+    # 3. Accept consent (records the current version)
     status, me = request("POST", "/users/me/consent", token=token)
     check("consent records a timestamp", status == 200 and me.get("consent_accepted_at") is not None, me)
+    check(
+        "consent records the accepted version",
+        me.get("consent_version") == 1 and me.get("current_consent_version") == 1,
+        me,
+    )
 
     # 4. Stimuli
     status, stimuli = request("GET", "/stimuli", token=token)
