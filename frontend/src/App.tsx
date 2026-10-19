@@ -5,8 +5,10 @@
 // - `AuthProvider` wraps the routes so every screen can call `useAuth()`
 //   without prop drilling.
 // - Guards (auth/guards.tsx) keep route groups honest: `PublicOnly` for the
-//   auth screens, `RequireAuth` for onboarding, the session flow, and the M4
-//   reporting screens. App.tsx is pure route composition.
+//   auth screens, `RequireAuth` for the authenticated screens, and
+//   `RequireConsent` (nested inside RequireAuth) for everything except
+//   /onboarding — a consent version bump re-prompts before any other screen
+//   is reachable. App.tsx is pure route composition.
 // - The logged-in home screen reads onboarding state (consent + goal) via
 //   TanStack Query and points the user at /onboarding until both are done,
 //   then redirects to the dashboard (the M4 home).
@@ -18,7 +20,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listGoals } from './api/goals';
 import { getMe } from './api/users';
 import { AuthProvider, useAuth } from './auth/AuthContext';
-import { PublicOnly, RequireAuth } from './auth/guards';
+import { PublicOnly, RequireAuth, RequireConsent } from './auth/guards';
 import { LoginScreen } from './auth/LoginScreen';
 import { RegisterScreen } from './auth/RegisterScreen';
 import { Button } from './components/ui/button';
@@ -51,8 +53,13 @@ function AuthedHome() {
     const goalsQuery = useQuery({ queryKey: ['goals'], queryFn: listGoals });
 
     const loading = meQuery.isLoading || goalsQuery.isLoading;
-    const needsOnboarding =
-        meQuery.data?.consent_accepted_at === null || (goalsQuery.data?.length ?? 0) === 0;
+
+    // Consent is current when the accepted version >= the code's current
+    // version (M5 §5.5); a null accepted version (never consented) counts as
+    // out of date. Defense in depth — RequireConsent normally redirects first.
+    const needsReconsent = (meQuery.data?.consent_version ?? 0) < (meQuery.data?.current_consent_version ?? 0);
+    const needsGoalsSet = (goalsQuery.data?.length ?? 0) === 0;
+    const needsOnboarding = needsReconsent || needsGoalsSet;
 
     return (
         <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-4 text-center">
@@ -127,11 +134,13 @@ export default function App() {
                     </Route>
                     <Route element={<RequireAuth />}>
                         <Route path="/onboarding" element={<OnboardingFlow />} />
-                        <Route path="/session" element={<SessionFlow />} />
-                        <Route path="/dashboard" element={<DashboardScreen />} />
-                        <Route path="/sessions/:sessionId/report" element={<ReportScreen />} />
-                        <Route path="/goals" element={<GoalManagementScreen />} />
-                        <Route path="/settings" element={<SettingsScreen />} />
+                        <Route element={<RequireConsent />}>
+                            <Route path="/session" element={<SessionFlow />} />
+                            <Route path="/dashboard" element={<DashboardScreen />} />
+                            <Route path="/sessions/:sessionId/report" element={<ReportScreen />} />
+                            <Route path="/goals" element={<GoalManagementScreen />} />
+                            <Route path="/settings" element={<SettingsScreen />} />
+                        </Route>
                     </Route>
                     <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
