@@ -16,9 +16,18 @@
 //   whether a session exists, so redirecting would be wrong (it would bounce a
 //   logged-in user to /login on every reload). Both guards render a neutral
 //   placeholder until `booted` is true.
+// - Consent gate (M5 §5.5): `RequireConsent` nests inside `RequireAuth` and
+//   blocks every authenticated route except /onboarding until the user's
+//   accepted consent version is current. A version bump in code re-prompts
+//   existing users; deep links can't bypass it. It reads the shared `me` query
+//   (same ['me'] cache key as AuthedHome and OnboardingFlow), so no extra
+//   fetch. While `me` loads it shows the neutral placeholder; on error it
+//   shows the same "Couldn't load your account" state as onboarding.
 
+import { useQuery } from '@tanstack/react-query';
 import { Navigate, Outlet } from 'react-router-dom';
 
+import { getMe } from '../api/users';
 import { useAuth } from './AuthContext';
 
 interface GuardProps {
@@ -56,5 +65,33 @@ export function RequireAuth({ redirectTo = '/login' }: GuardProps) {
     if (token === null) {
         return <Navigate to={redirectTo} replace />;
     }
+    return <Outlet />;
+}
+
+// Consent gate (M5 §5.5): nested inside RequireAuth, this wraps all
+// authenticated routes except /onboarding itself. A user whose accepted
+// consent version is behind the code's current version is sent to /onboarding
+// to re-consent before any other screen is reachable.
+export function RequireConsent({ redirectTo = '/onboarding' }: GuardProps) {
+    const meQuery = useQuery({ queryKey: ['me'], queryFn: getMe });
+
+    if (meQuery.isLoading) {
+        return <Booting />;
+    }
+
+    if (meQuery.isError) {
+        return (
+            <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                Couldn't load your account. Please try again.
+            </div>
+        );
+    }
+
+    const needsReconsent =
+        (meQuery.data?.consent_version ?? 0) < (meQuery.data?.current_consent_version ?? 0);
+    if (needsReconsent) {
+        return <Navigate to={redirectTo} replace />;
+    }
+
     return <Outlet />;
 }

@@ -1,18 +1,25 @@
-// Route guard tests (M5 §5.1): the boot gate must not redirect until the boot
-// refresh has settled, then the token decides.
+// Route guard tests (M5 §5.1, §5.5): the boot gate must not redirect until the
+// boot refresh has settled, then the token decides; RequireConsent blocks
+// authenticated routes until the accepted consent version is current.
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getMe } from '../api/users';
 import { useAuth } from './AuthContext';
-import { PublicOnly, RequireAuth } from './guards';
+import { PublicOnly, RequireAuth, RequireConsent } from './guards';
 
 vi.mock('./AuthContext', () => ({
     useAuth: vi.fn(),
 }));
+vi.mock('../api/users', () => ({
+    getMe: vi.fn(),
+}));
 
 const mockUseAuth = vi.mocked(useAuth);
+const mockGetMe = vi.mocked(getMe);
 
 function authValue(overrides: Partial<ReturnType<typeof useAuth>>) {
     return {
@@ -38,6 +45,30 @@ function renderGuards(initialPath: string) {
                 </Route>
             </Routes>
         </MemoryRouter>,
+    );
+}
+
+// RequireConsent reads the `me` query, so these tests need a QueryClientProvider.
+// retry:false so a rejected getMe settles into the error state immediately
+// instead of holding the loading placeholder through Query's retry backoff.
+function renderConsentGuards(initialPath: string) {
+    const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+    });
+    render(
+        <QueryClientProvider client={queryClient}>
+            <MemoryRouter initialEntries={[initialPath]}>
+                <Routes>
+                    <Route path="/" element={<div>home screen</div>} />
+                    <Route path="/onboarding" element={<div>onboarding screen</div>} />
+                    <Route element={<RequireAuth />}>
+                        <Route element={<RequireConsent />}>
+                            <Route path="/dashboard" element={<div>dashboard screen</div>} />
+                        </Route>
+                    </Route>
+                </Routes>
+            </MemoryRouter>
+        </QueryClientProvider>,
     );
 }
 
@@ -85,5 +116,70 @@ describe('route guards', () => {
         renderGuards('/login');
 
         expect(screen.getByText('login screen')).toBeInTheDocument();
+    });
+});
+
+describe('RequireConsent', () => {
+    beforeEach(() => {
+        mockGetMe.mockReset();
+    });
+
+    it('redirects to /onboarding when the accepted consent version is out of date', async () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockGetMe.mockResolvedValue({
+            id: 1,
+            email: 'a@b.c',
+            consent_accepted_at: '2026-10-01T00:00:00Z',
+            consent_version: 1,
+            current_consent_version: 2,
+        });
+        renderConsentGuards('/dashboard');
+
+        expect(await screen.findByText('onboarding screen')).toBeInTheDocument();
+        expect(screen.queryByText('dashboard screen')).not.toBeInTheDocument();
+    });
+
+    it('redirects to /onboarding when consent was never accepted', async () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockGetMe.mockResolvedValue({
+            id: 1,
+            email: 'a@b.c',
+            consent_accepted_at: null,
+            consent_version: null,
+            current_consent_version: 1,
+        });
+        renderConsentGuards('/dashboard');
+
+        expect(await screen.findByText('onboarding screen')).toBeInTheDocument();
+    });
+
+    it('renders the route when the accepted consent version is current', async () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockGetMe.mockResolvedValue({
+            id: 1,
+            email: 'a@b.c',
+            consent_accepted_at: '2026-10-01T00:00:00Z',
+            consent_version: 2,
+            current_consent_version: 2,
+        });
+        renderConsentGuards('/dashboard');
+
+        expect(await screen.findByText('dashboard screen')).toBeInTheDocument();
+    });
+
+    it('shows a placeholder while the me query loads', () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockGetMe.mockReturnValue(new Promise(() => {}));
+        renderConsentGuards('/dashboard');
+
+        expect(screen.getByTestId('auth-booting')).toBeInTheDocument();
+    });
+
+    it('shows an error state when the me query fails', async () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockGetMe.mockRejectedValue(new Error('boom'));
+        renderConsentGuards('/dashboard');
+
+        expect(await screen.findByText(/couldn't load your account/i)).toBeInTheDocument();
     });
 });
