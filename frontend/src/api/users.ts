@@ -2,8 +2,9 @@
 //
 // DESIGN NOTES
 // ------------
-// - `getMe` is the onboarding state source: `consent_accepted_at` tells the
-//   frontend whether the consent screen still needs to show.
+// - `getMe` is the onboarding state source: `consent_version` vs
+//   `current_consent_version` tells the frontend whether the consent screen
+//   still needs to show (never accepted, or accepted version out of date).
 // - `acceptConsent` returns the updated profile so the caller can update the
 //   TanStack Query cache synchronously (no refetch flicker).
 
@@ -13,6 +14,12 @@ export interface UserProfile {
     id: number;
     email: string;
     consent_accepted_at: string | null;
+    // Latest consent version the user accepted (M5 §4.4); null if never.
+    consent_version: number | null;
+    // Current consent version in code (M5 §5.5). The frontend compares this
+    // against consent_version to decide whether to re-prompt. Never hardcoded
+    // here — the backend is the single source of truth.
+    current_consent_version: number;
 }
 
 export function getMe(): Promise<UserProfile> {
