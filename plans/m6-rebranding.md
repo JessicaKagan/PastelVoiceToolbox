@@ -113,12 +113,12 @@ The catalog is the **exchange artifact**: the owner writes copy into the "New co
 | # | Surface | Location | Current text | New copy (owner) |
 |---|---|---|---|---|
 | 1 | Browser title | [`frontend/index.html`](frontend/index.html:7) | `frontend` | `Pastel Voice Toolbox` |
-| 2 | Meta description | [`frontend/index.html`](frontend/index.html) (new) | *(none)* | |
+| 2 | Meta description | [`frontend/index.html`](frontend/index.html) (new) | *(none)* | Description: `Voice training software focused on analytics` |
 | 3 | OG title / description / image | [`frontend/index.html`](frontend/index.html) (new) | *(none)* | OG title: `Pastel Voice Toolbox` |
 | 4 | Home `<h1>` (product name) | [`frontend/src/App.tsx`](frontend/src/App.tsx:99) | `Voice Toolbox` | `Pastel Voice Toolbox` |
-| 5 | Home tagline | [`frontend/src/App.tsx`](frontend/src/App.tsx:100) | `Practice your voice goals with guided recordings and objective feedback.` | |
+| 5 | Home tagline | [`frontend/src/App.tsx`](frontend/src/App.tsx:100) | `Practice your voice goals with guided recordings and objective feedback.` | `Pastel is for every hue of voice.`|
 | 6 | AuthedHome heading | [`frontend/src/App.tsx`](frontend/src/App.tsx:71) | `Welcome!` | |
-| 7 | AuthedHome sub-copy | [`frontend/src/App.tsx`](frontend/src/App.tsx:72) | `A couple of quick steps to set up your practice.` | |
+| 7 | AuthedHome sub-copy | [`frontend/src/App.tsx`](frontend/src/App.tsx:72) | `A couple of quick steps to set up your practice.` | `Choose your goals, learn how Pastel works, and get started.`|
 | 8 | Backend API title | [`backend/src/voice_toolbox/api/app.py`](backend/src/voice_toolbox/api/app.py:29) | `Voice Toolbox API` | `Pastel Voice Toolbox API` |
 
 ### 6.2 Functional strings (out of scope by default)
