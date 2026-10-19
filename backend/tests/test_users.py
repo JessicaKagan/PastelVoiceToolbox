@@ -12,6 +12,9 @@ class TestGetMe:
         assert body["email"] == email
         assert body["consent_accepted_at"] is None
         assert body["consent_version"] is None
+        # The current code version is exposed so the frontend can compare
+        # without hardcoding it (M5 §5.5).
+        assert body["current_consent_version"] == 1
 
     def test_me_requires_auth(self, client):
         assert client.get("/api/users/me").status_code == 401
@@ -24,6 +27,7 @@ class TestConsent:
         assert response.status_code == 200
         assert response.json()["consent_accepted_at"] is not None
         assert response.json()["consent_version"] == 1
+        assert response.json()["current_consent_version"] == 1
 
     def test_consent_is_idempotent(self, client, registered_user):
         headers, _ = registered_user()

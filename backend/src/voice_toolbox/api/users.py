@@ -32,6 +32,11 @@ class UserOut(BaseModel):
     consent_accepted_at: datetime | None
     # Latest consent version the user accepted (M5 §4.4); None if never.
     consent_version: int | None
+    # Current consent version in code (M5 §5.5). The frontend compares this
+    # against consent_version to decide whether to re-prompt. Defaults to the
+    # code constant — the User ORM object has no such attribute, so Pydantic
+    # falls back to the default when validating from attributes.
+    current_consent_version: int = CONSENT_VERSION
 
     model_config = {"from_attributes": True}
 
