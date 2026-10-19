@@ -13,6 +13,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
+// M6 rebrand (plans/m6-rebranding.md §5.3): actually load Inter so the
+// --font-sans stack in index.css resolves (it was declared but never loaded).
+import '@fontsource-variable/inter';
 import './index.css';
 import App from './App.tsx';
 
