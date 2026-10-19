@@ -83,7 +83,43 @@ All changes live in [`frontend/src/index.css`](frontend/src/index.css) — the `
 | `--sidebar-primary` / `-foreground` | Dark-mode sidebar active | Match `--primary` |
 | Neutrals (`--background`, `--foreground`, `--muted`, `--border`, …) | App chrome | **Keep** (decision: neutral chrome) |
 
-**Resolved (2026-10-19):** neutral chrome + **one pastel lavender/violet accent** applied to `--primary`, `--ring`, `--sidebar-primary`, and the chart palette only. The hue is a brand choice — **not** derived from the current favicon color.
+**Resolved (2026-10-19):** neutral chrome + **one lavender/violet accent** applied to `--primary`, `--ring`, `--sidebar-primary`, and the chart palette only.
+
+**Exact values (Option B — medium violet primary, white text):**
+
+Light (`:root`):
+
+| Token | oklch | hex (approx) |
+|---|---|---|
+| `--primary` | `oklch(0.5 0.16 290)` | `#6B4BF1` |
+| `--primary-foreground` | `oklch(0.985 0 0)` | `#FFFFFF` |
+| `--ring` | `oklch(0.55 0.15 290)` | `#6E56CF` |
+| `--sidebar-primary` | `oklch(0.5 0.16 290)` | `#6B4BF1` |
+| `--sidebar-primary-foreground` | `oklch(0.985 0 0)` | `#FFFFFF` |
+
+Dark (`.dark`):
+
+| Token | oklch | hex (approx) |
+|---|---|---|
+| `--primary` | `oklch(0.75 0.1 290)` | `#A99BE8` |
+| `--primary-foreground` | `oklch(0.25 0.08 290)` | `#2A2350` |
+| `--ring` | `oklch(0.7 0.12 290)` | `#9A8BE0` |
+| `--sidebar-primary` | `oklch(0.75 0.1 290)` | `#A99BE8` |
+| `--sidebar-primary-foreground` | `oklch(0.25 0.08 290)` | `#2A2350` |
+
+Charts (both themes):
+
+| Token | oklch | hex (approx) | Hue |
+|---|---|---|---|
+| `--chart-1` | `oklch(0.6 0.15 290)` | `#7C6FF0` | violet |
+| `--chart-2` | `oklch(0.7 0.1 200)` | `#55C2C4` | teal |
+| `--chart-3` | `oklch(0.7 0.12 350)` | `#E58FB8` | pink |
+| `--chart-4` | `oklch(0.75 0.12 80)` | `#D9B44A` | amber |
+| `--chart-5` | `oklch(0.65 0.12 250)` | `#5B8DEF` | blue |
+
+**Favicon color:** `#6B4BF1` (medium violet — reads on light + dark browser chrome).
+
+**Note:** hex values are approximate conversions for the SVG; **oklch is authoritative for the CSS** (the theme is oklch-native).
 
 **Guardrails:**
 - **Contrast:** brand hues must keep WCAG AA contrast against their `-foreground` in both themes (the current neutral theme is high-contrast by construction — don't regress it).
@@ -99,8 +135,8 @@ All changes live in [`frontend/src/index.css`](frontend/src/index.css) — the `
 ### 5.4 Logo & favicon
 
 - **Resolved (2026-10-19):** new mark — the **owner provides an SVG asset**; the implementer replaces [`frontend/public/favicon.svg`](frontend/public/favicon.svg) and (optionally) adds an `apple-touch-icon`/`og:image` PNG.
+- **Favicon color:** `#6B4BF1` (medium violet, §5.2) — the owner recolors the mark to this value.
 - The favicon should read at 16–32 px and work on light + dark browser chrome.
-- The mark is independent of the palette decision (the lavender/violet hue is a brand choice, not derived from the current bolt).
 
 ---
 
@@ -188,7 +224,7 @@ Consent text and the raw-audio opt-in explanation are versioned per M5. Rewritin
 - Consent/legal copy is out of scope (versioned per M5).
 - Marketing copy is owner-written via the §6 catalog; the implementer wires it in.
 - **Product name:** "Pastel Voice Toolbox"; shorthand "Pastel" for tight slots.
-- **Brand palette:** neutral chrome + one pastel lavender/violet accent for `--primary`/`--ring`/`--sidebar-primary`/charts (light + dark). Hue is a brand choice, not derived from the favicon.
+- **Brand palette:** neutral chrome + one lavender/violet accent for `--primary`/`--ring`/`--sidebar-primary`/charts (light + dark). **Exact values (Option B):** light primary `oklch(0.5 0.16 290)`/`#6B4BF1` with white foreground; dark primary `oklch(0.75 0.1 290)`/`#A99BE8` with dark violet foreground; ring `#6E56CF` (light) / `#9A8BE0` (dark); charts `#7C6FF0`/`#55C2C4`/`#E58FB8`/`#D9B44A`/`#5B8DEF`. Favicon `#6B4BF1`. oklch authoritative for CSS; hex for SVG.
 - **Typography:** load Inter via `@fontsource-variable/inter` so the declared stack resolves; no display font.
 - **Logo:** new mark — owner provides an SVG asset; implementer swaps the favicon.
 - **Copy scope:** marketing surfaces only (§6.1) — functional strings (§6.2) stay untouched, so no test churn.
@@ -196,7 +232,7 @@ Consent text and the raw-audio opt-in explanation are versioned per M5. Rewritin
 
 **Owner decisions needed before implementation:**
 1. ~~Product name~~ — **resolved:** "Pastel Voice Toolbox" / "Pastel"
-2. ~~Brand palette~~ — **resolved:** neutral chrome + pastel lavender/violet accent (primary/ring/sidebar/charts)
+2. ~~Brand palette~~ — **resolved:** neutral chrome + lavender/violet accent; exact values in §5.2 (Option B)
 3. ~~Typography~~ — **resolved:** load Inter via `@fontsource-variable/inter`; no display font
 4. ~~Logo~~ — **resolved:** new mark; owner provides SVG asset
 5. ~~Copy scope~~ — **resolved:** marketing surfaces only (§6.1); §6.2 untouched
