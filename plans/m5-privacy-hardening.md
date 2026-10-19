@@ -71,9 +71,10 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted at the 
 ### 4.4 Consent versioning
 
 - `user_consents` table: `user_id`, `consent_version`, `accepted_at`.
-- Consent text version lives in code (`CONSENT_VERSION = 1`).
-- `POST /users/me/consent` records the current version; `GET /users/me` returns the user's latest accepted version.
-- Re-consent is prompted when the user's version < current version.
+- Consent text version lives in code (`CONSENT_VERSION = 1`). Bump it when the consent text changes.
+- `POST /users/me/consent` records the current version (idempotent per version); `GET /users/me` returns the user's latest accepted version.
+- **`GET /users/me` also returns `current_consent_version`** (the code's `CONSENT_VERSION`) so the frontend can compare without hardcoding the version. `UserOut` gains `current_consent_version: int` alongside the existing `consent_version: int | None`.
+- Re-consent is prompted when the user's `consent_version` < `current_consent_version` (or `consent_version` is null — never accepted).
 
 ### 4.5 Auth (in-memory access + httpOnly refresh cookie)
 
@@ -115,7 +116,11 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted at the 
 
 ### 5.5 Consent re-prompt
 
-- Onboarding checks the user's consent version vs. the current version; re-consent is shown when they differ.
+- `UserProfile` gains `consent_version: number | null` (latest accepted) and `current_consent_version: number` (both from `GET /users/me`). The frontend never hardcodes the version — the backend is the single source of truth.
+- **Global gate:** a `RequireConsent` route guard (in `auth/guards.tsx`, nested inside `RequireAuth`) wraps all authenticated routes. It reads the `me` query and redirects to `/onboarding` when `(consent_version ?? 0) < current_consent_version`. This covers deep links — a user cannot reach `/dashboard`, `/session`, `/settings`, etc. until they re-consent. While `me` loads, the guard renders the neutral loading placeholder; on query error it shows the same "Couldn't load your account" state as onboarding.
+- **OnboardingFlow:** the consent step shows when consent was never accepted **or** the accepted version is out of date. After accepting, if the user already has a goal, navigate to `/` (home → dashboard) — re-consent must **not** re-run the goal wizard. If they have no goal yet, continue to the goal wizard as today.
+- **ConsentScreen:** unchanged in shape — the text lives in code, so a version bump ships the new text with the new `CONSENT_VERSION`. The accept call and the `setQueryData(['me'], profile)` cache update are the same; the returned profile carries the new `consent_version`, which clears the guard.
+- **AuthedHome:** the `needsOnboarding` check also treats an out-of-date consent version as "needs onboarding", so the home screen's "Complete onboarding" button appears for re-consent users (defense in depth; the guard normally redirects first).
 
 ### 5.6 Passwords
 
@@ -132,7 +137,8 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted at the 
 | Migration | existing audio objects removed, feature rows stay |
 | Soft delete | delete → hidden from reports/trends/aggregation; undelete within window restores; purge after window removes audio + row |
 | Account deletion | removes all data including audio |
-| Consent versioning | accept records version; re-consent prompted on bump |
+| Consent versioning | accept records version; `GET /users/me` returns `consent_version` + `current_consent_version`; re-consent prompted on bump |
+| Consent re-prompt (frontend) | `RequireConsent` redirects when `consent_version < current_consent_version`; no redirect when equal; deep links to `/dashboard`/`/session` blocked; after re-consent a user with a goal lands on the dashboard (goal wizard not re-run); `UserProfile` carries both version fields |
 | Auth | login sets refresh cookie + returns access; refresh rotates; boot refresh restores the session; 401 → refresh → retry; refresh failure → login |
 | Passwords | min 12 enforced client + backend |
 
@@ -143,7 +149,7 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted at the 
 - [ ] Storage encryption implemented + tested
 - [ ] Raw-audio opt-in flow (session + worker) + migration deletes existing audio
 - [ ] Soft-delete + undo + purge + account deletion
-- [ ] Versioned consent + re-consent prompt
+- [ ] Versioned consent + re-consent prompt (backend exposes `current_consent_version`; `RequireConsent` guard + onboarding re-consent path)
 - [ ] Auth: access in memory, rotating refresh cookie, refresh-on-401 + boot restore
 - [ ] Password min 12 (client + backend)
 - [ ] Backend suite passes; frontend Vitest passes
@@ -158,6 +164,8 @@ The privacy & hardening milestone. Raw audio becomes **opt-in** (deleted at the 
 - **Encryption:** AES-256-GCM in the storage layer; key from env var (dev) / KMS (prod).
 - **Deletion:** soft-delete recordings (10–15 min undo, then purge) + immediate account deletion (confirm dialog).
 - **Consent versioning:** `user_consents` table + version in code; re-consent on version bump.
+- **Re-consent gate:** a `RequireConsent` route guard (nested inside `RequireAuth`) enforces re-consent app-wide — deep links can't bypass it. Re-consent reuses `/onboarding` and the existing `ConsentScreen`; users with a goal return to the dashboard after accepting (the goal wizard is not re-run).
+- **Current version exposure:** `GET /users/me` returns `current_consent_version` (the code's `CONSENT_VERSION`) so the frontend compares without a hardcoded copy of the version.
 - **Auth:** in-memory access token + rotating refresh token in httpOnly cookie; client refreshes on 401.
 - **Boot restore:** `AuthProvider` refreshes on app boot to restore the session from the cookie; a 401 means no session (→ login). Non-401 failures are treated as no-session for M5 (server-error UX backlogged).
 - **Secure cookie flag:** config-driven (`VOICE_TOOLBOX_COOKIE_SECURE`), default **on**; dev overrides off explicitly (plain-HTTP Vite proxy).
