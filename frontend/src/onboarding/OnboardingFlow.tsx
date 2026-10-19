@@ -6,6 +6,9 @@
 //   (consent status) and `goals` (has the user created a goal?). If both are
 //   satisfied the user is redirected home — the flow is idempotent, so
 //   revisiting /onboarding is safe.
+// - Consent is "current" when the accepted version >= the code's current
+//   version (M5 §5.5). A version bump re-prompts existing users; after
+//   re-consent they return to the app instead of re-running the goal wizard.
 // - After consent, the updated profile is written straight into the `me`
 //   cache via setQueryData — synchronous, so there's no flicker back to the
 //   consent screen while a refetch would complete.
@@ -27,10 +30,13 @@ export function OnboardingFlow() {
     const meQuery = useQuery({ queryKey: ['me'], queryFn: getMe });
     const goalsQuery = useQuery({ queryKey: ['goals'], queryFn: listGoals });
 
-    // Derived onboarding state. `!= null` treats both null and undefined as
-    // "not accepted", so these are safe to compute before the loading/error
-    // guards below (data may not be loaded yet).
-    const consentAccepted = meQuery.data?.consent_accepted_at != null;
+    // Derived onboarding state. `?? 0` treats both null and undefined as
+    // "never accepted", so these are safe to compute before the loading/error
+    // guards below (data may not be loaded yet). Comparing versions (not the
+    // legacy consent_accepted_at timestamp) is what makes a version bump
+    // re-prompt users who already accepted an older version (M5 §5.5).
+    const isConsentCurrent =
+        (meQuery.data?.consent_version ?? 0) >= (meQuery.data?.current_consent_version ?? 0);
     const hasGoal = (goalsQuery.data?.length ?? 0) > 0;
 
     if (meQuery.isLoading || goalsQuery.isLoading) {
@@ -49,15 +55,21 @@ export function OnboardingFlow() {
         );
     }
 
-    if (consentAccepted && hasGoal) {
+    if (isConsentCurrent && hasGoal) {
         return <Navigate to="/" replace />;
     }
 
-    if (!consentAccepted) {
+    if (!isConsentCurrent) {
         return (
             <ConsentScreen
                 onAccepted={(profile) => {
                     queryClient.setQueryData(['me'], profile);
+                    // Re-consent for an existing user: skip the goal wizard and
+                    // return to the app (home → dashboard). First-time users
+                    // (no goal yet) fall through to the goal wizard below.
+                    if (hasGoal) {
+                        navigate('/');
+                    }
                 }}
             />
         );
