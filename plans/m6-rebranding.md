@@ -67,8 +67,8 @@ M6 introduces **no behavioral or API changes**. The backend is touched only for 
 
 ### 5.1 Naming
 
-- **Owner decision:** keep "Voice Toolbox" or adopt a new product name. The name flows into: `index.html` `<title>`, the home `<h1>`, OG `og:title`, and the backend API title.
-- The spec uses "Voice Toolbox" as the working name until the owner decides; the copy catalog (§6) is the single place the name is defined for the implementer.
+- **Resolved (2026-10-19):** product name is **"Pastel Voice Toolbox"**; shorthand **"Pastel"** is used wherever a short form is needed (e.g., favicon, OG title, tight UI slots).
+- The name flows into: `index.html` `<title>`, the home `<h1>`, OG `og:title`, and the backend API title. The copy catalog (§6) is the single place the name is defined for the implementer.
 
 ### 5.2 Theme tokens (the re-skin)
 
@@ -76,12 +76,14 @@ All changes live in [`frontend/src/index.css`](frontend/src/index.css) — the `
 
 | Token | Role | Rebrand action |
 |---|---|---|
-| `--primary` / `--primary-foreground` | Buttons, links, active states | **Brand hue** (light + dark) |
-| `--accent` / `--accent-foreground` | Secondary emphasis | Brand-adjacent hue or keep neutral |
+| `--primary` / `--primary-foreground` | Buttons, links, active states | **Pastel lavender/violet brand hue** (light + dark) |
+| `--accent` / `--accent-foreground` | Secondary emphasis | **Keep neutral** (chrome stays neutral) |
 | `--ring` | Focus rings | Match brand hue |
-| `--chart-1..5` | F0 gauge, resonance trends, dual-track charts | **Brand-aware palette** — keep hue spread for colorblind distinguishability |
+| `--chart-1..5` | F0 gauge, resonance trends, dual-track charts | **Brand-aware pastel palette** — keep hue spread for colorblind distinguishability |
 | `--sidebar-primary` / `-foreground` | Dark-mode sidebar active | Match `--primary` |
-| Neutrals (`--background`, `--foreground`, `--muted`, `--border`, …) | App chrome | Keep unless the brand calls for tinted backgrounds |
+| Neutrals (`--background`, `--foreground`, `--muted`, `--border`, …) | App chrome | **Keep** (decision: neutral chrome) |
+
+**Resolved (2026-10-19):** neutral chrome + **one pastel lavender/violet accent** applied to `--primary`, `--ring`, `--sidebar-primary`, and the chart palette only. The hue is a brand choice — **not** derived from the current favicon color.
 
 **Guardrails:**
 - **Contrast:** brand hues must keep WCAG AA contrast against their `-foreground` in both themes (the current neutral theme is high-contrast by construction — don't regress it).
@@ -90,32 +92,34 @@ All changes live in [`frontend/src/index.css`](frontend/src/index.css) — the `
 
 ### 5.3 Typography
 
-- **Owner decision:** keep the system font stack (current effective behavior — Inter is declared but not loaded) or actually load Inter (e.g., `@fontsource-variable/inter` — a new dependency) / a display font for headings.
-- If a font is added, load it in [`frontend/src/main.tsx`](frontend/src/main.tsx) (or CSS `@import`) and confirm the `--font-sans` stack resolves.
+- **Resolved (2026-10-19):** actually load **Inter** so the declared `--font-sans` stack resolves. Add `@fontsource-variable/inter` (new dependency) and import it in [`frontend/src/main.tsx`](frontend/src/main.tsx) (or CSS `@import`).
+- No display font for headings — Inter covers UI + headings.
+- Confirm the `--font-sans` stack resolves after loading (the stack already lists `'Inter'` first).
 
 ### 5.4 Logo & favicon
 
-- **Owner decision:** new mark or keep the bolt. If new: provide an SVG asset; the implementer replaces [`frontend/public/favicon.svg`](frontend/public/favicon.svg) and (optionally) adds an `apple-touch-icon`/`og:image` PNG.
+- **Resolved (2026-10-19):** new mark — the **owner provides an SVG asset**; the implementer replaces [`frontend/public/favicon.svg`](frontend/public/favicon.svg) and (optionally) adds an `apple-touch-icon`/`og:image` PNG.
 - The favicon should read at 16–32 px and work on light + dark browser chrome.
+- The mark is independent of the palette decision (the lavender/violet hue is a brand choice, not derived from the current bolt).
 
 ---
 
 ## 6. Marketing copy catalog (owner-written)
 
-The catalog is the **exchange artifact**: the owner writes copy into the "New copy" column; the implementer wires it in. Marketing copy is **not asserted by tests** (the home screen has no test), so the owner's copy pass will not break the suite as long as §6.2 functional strings are untouched.
+The catalog is the **exchange artifact**: the owner writes copy into the "New copy" column; the implementer wires it in. **Wiring is in-place swaps** (resolved 2026-10-19) — copy lives in the components; a centralized text module (i18n-ready) is backlogged post-MVP. Marketing copy is **not asserted by tests** (the home screen has no test), so the owner's copy pass will not break the suite as long as §6.2 functional strings are untouched.
 
 ### 6.1 Marketing surfaces (in scope — owner copy)
 
 | # | Surface | Location | Current text | New copy (owner) |
 |---|---|---|---|---|
-| 1 | Browser title | [`frontend/index.html`](frontend/index.html:7) | `frontend` | |
+| 1 | Browser title | [`frontend/index.html`](frontend/index.html:7) | `frontend` | `Pastel Voice Toolbox` |
 | 2 | Meta description | [`frontend/index.html`](frontend/index.html) (new) | *(none)* | |
-| 3 | OG title / description / image | [`frontend/index.html`](frontend/index.html) (new) | *(none)* | |
-| 4 | Home `<h1>` (product name) | [`frontend/src/App.tsx`](frontend/src/App.tsx:99) | `Voice Toolbox` | |
+| 3 | OG title / description / image | [`frontend/index.html`](frontend/index.html) (new) | *(none)* | OG title: `Pastel Voice Toolbox` |
+| 4 | Home `<h1>` (product name) | [`frontend/src/App.tsx`](frontend/src/App.tsx:99) | `Voice Toolbox` | `Pastel Voice Toolbox` |
 | 5 | Home tagline | [`frontend/src/App.tsx`](frontend/src/App.tsx:100) | `Practice your voice goals with guided recordings and objective feedback.` | |
 | 6 | AuthedHome heading | [`frontend/src/App.tsx`](frontend/src/App.tsx:71) | `Welcome!` | |
 | 7 | AuthedHome sub-copy | [`frontend/src/App.tsx`](frontend/src/App.tsx:72) | `A couple of quick steps to set up your practice.` | |
-| 8 | Backend API title | [`backend/src/voice_toolbox/api/app.py`](backend/src/voice_toolbox/api/app.py:29) | `Voice Toolbox API` | |
+| 8 | Backend API title | [`backend/src/voice_toolbox/api/app.py`](backend/src/voice_toolbox/api/app.py:29) | `Voice Toolbox API` | `Pastel Voice Toolbox API` |
 
 ### 6.2 Functional strings (out of scope by default)
 
@@ -183,11 +187,17 @@ Consent text and the raw-audio opt-in explanation are versioned per M5. Rewritin
 - M6 is appearance + marketing copy only — no layout redesign, no behavioral change.
 - Consent/legal copy is out of scope (versioned per M5).
 - Marketing copy is owner-written via the §6 catalog; the implementer wires it in.
+- **Product name:** "Pastel Voice Toolbox"; shorthand "Pastel" for tight slots.
+- **Brand palette:** neutral chrome + one pastel lavender/violet accent for `--primary`/`--ring`/`--sidebar-primary`/charts (light + dark). Hue is a brand choice, not derived from the favicon.
+- **Typography:** load Inter via `@fontsource-variable/inter` so the declared stack resolves; no display font.
+- **Logo:** new mark — owner provides an SVG asset; implementer swaps the favicon.
+- **Copy scope:** marketing surfaces only (§6.1) — functional strings (§6.2) stay untouched, so no test churn.
+- **Copy wiring:** in-place swaps in M6; centralized text module (i18n-ready) backlogged post-MVP.
 
 **Owner decisions needed before implementation:**
-1. **Product name** — keep "Voice Toolbox" or rename? (flows into title, home `<h1>`, OG, API title)
-2. **Brand palette** — primary/accent hue(s) for light + dark; chart palette direction
-3. **Typography** — keep the system stack (current effective behavior) or load Inter / a display font?
-4. **Logo** — new mark (owner provides SVG) or keep the bolt?
-5. **Copy scope** — marketing surfaces only (§6.1), or also pull in any §6.2 functional strings?
-6. **Copy wiring** — in-place swaps (lightest) vs. a small `frontend/src/copy/branding.ts` module for the brand strings (easier for the owner to iterate on copy directly)
+1. ~~Product name~~ — **resolved:** "Pastel Voice Toolbox" / "Pastel"
+2. ~~Brand palette~~ — **resolved:** neutral chrome + pastel lavender/violet accent (primary/ring/sidebar/charts)
+3. ~~Typography~~ — **resolved:** load Inter via `@fontsource-variable/inter`; no display font
+4. ~~Logo~~ — **resolved:** new mark; owner provides SVG asset
+5. ~~Copy scope~~ — **resolved:** marketing surfaces only (§6.1); §6.2 untouched
+6. ~~Copy wiring~~ — **resolved:** in-place swaps; centralized text / i18n backlogged post-MVP

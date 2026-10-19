@@ -93,6 +93,7 @@
 | **Stimulus → UI kind registry** | DECIDED: map backend stimulus `kind` → prompt component via a registry (`{ vowel: VowelPrompt, sentence: SentencePrompt }`), mirroring the backend GoalType registry. M3 SessionFlow hardcodes the vowel prompt inline; extract `StimulusPrompt` + registry and make the trial loop generic before the sentence stimulus becomes active. | M3 §9 (review) |
 | **Recording level animation** | No visual feedback while recording. Expose an RMS level callback from `capture.ts`'s onaudioprocess and render a pulsing/level animation in SessionFlow. Supportive-UX win (reassures the user the mic hears them). Post-MVP polish. | M3 e2e (review) |
 | **Server-error handling / retry UX** | M5's boot-refresh treats any non-401 refresh failure as "no session" for simplicity. Proper handling of server/network errors (500, unreachable) — retry states, error banners, and an API-level error contract — needs its own spec before building. | M5 §5.1 (review) |
+| **Centralized text / i18n** | M6 wires marketing copy in-place. Future: migrate all user-facing strings to a central text module (i18n-ready) so copy lives in one place and translations can be added. Post-MVP. | M6 §10 (review) |
 
 ---
 
