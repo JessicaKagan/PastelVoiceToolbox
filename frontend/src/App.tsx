@@ -70,7 +70,7 @@ function AuthedHome() {
                     <div>
                         <h1 className="text-2xl font-semibold">Welcome!</h1>
                         <p className="mt-2 text-muted-foreground">
-                            A couple of quick steps to set up your practice.
+                            Choose your goals, learn how Pastel works, and get started.
                         </p>
                     </div>
                     <Button asChild>
@@ -96,9 +96,9 @@ function HomeScreen() {
         return (
             <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-4 text-center">
                 <div>
-                    <h1 className="text-2xl font-semibold">Voice Toolbox</h1>
+                    <h1 className="text-2xl font-semibold">Pastel Voice Toolbox</h1>
                     <p className="mt-2 text-muted-foreground">
-                        Practice your voice goals with guided recordings and objective feedback.
+                        Pastel is for every hue of voice.
                     </p>
                 </div>
                 <div className="flex gap-3">
