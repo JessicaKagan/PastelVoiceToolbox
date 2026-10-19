@@ -30,7 +30,7 @@ React + TypeScript + Vite web app for the Voice Toolbox recording flow (M3): aut
 
 ## Running tests
 
-**Use a Powershell terminal.** The Vitest worker fails to initialize when spawned from `cmd.exe` in this environment (a `TypeError: Cannot read properties of undefined (reading 'config')` at the `describe` level — a terminal artifact, not a test failure). From Powershell:
+**Windows developers should use Powershell.** The Vitest worker fails to initialize when spawned from `cmd.exe` in this environment (a `TypeError: Cannot read properties of undefined (reading 'config')` at the `describe` level — a terminal artifact, not a test failure). From Powershell:
 
 ```powershell
 npm run test -- --run
