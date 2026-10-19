@@ -67,7 +67,7 @@
 | **Celery/RQ worker queue** | BackgroundTasks in v1; the queue interface is the seam for a real queue. | spec §11.2 |
 | **WebSockets status push** | Polling in v1; WebSocket endpoint for instant status pushes is a contained change behind the status-check seam. | spec §7.2 |
 | **Presigned-URL direct-to-storage uploads** | Scale path for large uploads; not built in v1. | spec §11.3 |
-| **Full Docker Compose stack** | M6: API + Postgres + frontend + MinIO. | spec §13 |
+| **Full Docker Compose stack** | M7: API + Postgres + frontend + MinIO. | spec §13 |
 | **Scheduled purge sweep (replace lazy purge)** | M5 purges soft-deleted recordings lazily on access (report/contour/undelete). At scale, a periodic server task (e.g., Celery beat / APScheduler) should sweep expired recordings so purges happen even for never-accessed data. Natural fit with the M6 worker-queue work. | M5 §4.3 (review) |
 
 ---
@@ -100,7 +100,7 @@
 
 - **M4 candidates:** charts (Recharts), direct goal editing, directional resonance targets (if the dashboard needs them), 401 session-expiry UX.
 - **M5 candidates:** httpOnly cookie auth, refresh tokens, per-user quotas, rate limiting, worker protection, undo-friendly deletion, versioned consent table, raw-audio opt-in UX.
-- **M6 candidates:** MinIO, full Docker Compose stack, Celery/RQ (if scale demands), scheduled purge sweep.
-- **Post-M6 / product direction:** real-time feedback, mobile clients, additional goal types, coach/clinical view, guided exercises, guest mode, recording level animation.
+- **M7 candidates:** MinIO, full Docker Compose stack, Celery/RQ (if scale demands), scheduled purge sweep.
+- **Post-M7 / product direction:** real-time feedback, mobile clients, additional goal types, coach/clinical view, guided exercises, guest mode, recording level animation.
 - **Developer/debugging support (ongoing):** worker error logging, E2E test infrastructure, test hooks retrofit.
 - **Research-gated:** F0 reference ranges, validated self-rating instrument, formant ceiling / pitch floor per user group, /i/ decision.

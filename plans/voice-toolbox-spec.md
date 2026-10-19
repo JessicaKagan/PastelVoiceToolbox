@@ -402,7 +402,8 @@ Parselmouth analysis is CPU-bound and single-threaded. Analysis runs in a **work
 3. **M3 — Frontend recording flow:** Onboarding, goal wizard, session flow with recording + self-rating.
 4. **M4 — Frontend reporting:** Session report + composite dashboard (F0 gauge, resonance trends, dual-track).
 5. **M5 — Privacy & hardening:** Audio opt-in flow, encryption, deletion paths, consent UX.
-6. **M6 — Deployment:** Docker Compose, CI, production config.
+6. **M6 — Rebranding:** Brand foundation (tokens, typography, logo/favicon), marketing-copy pass from an owner-written copy catalog, and branding assets (title, meta description, OG tags). Appearance is a pass over the existing screens — theme tokens re-skin the app without a layout redesign; marketing copy is hand-written by the owner and drops into the copy catalog.
+7. **M7 — Deployment:** Docker Compose, CI, production config.
 
 Each milestone is independently verifiable; the vertical slice is complete at M4 (user can set a goal, record, and see progress).
 
