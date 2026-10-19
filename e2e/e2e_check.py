@@ -149,8 +149,15 @@ def main() -> None:
         goal,
     )
 
-    # 6. Create a session
-    status, session = request("POST", "/sessions", {"stimulus_set_version": 1}, token=token)
+    # 6. Create a session. Opt in to raw audio retention (M5 §4.2): the
+    #    contour step below recomputes F0 from the stored FLAC, which is
+    #    deleted after analysis for non-opted-in sessions.
+    status, session = request(
+        "POST",
+        "/sessions",
+        {"stimulus_set_version": 1, "raw_audio_opt_in": True},
+        token=token,
+    )
     check("session created", status == 201 and session["status"] == "pending", session)
     session_id = session["id"]
 
