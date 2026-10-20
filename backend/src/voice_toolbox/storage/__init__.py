@@ -1,6 +1,6 @@
 """Storage subpackage: audio storage behind a pluggable interface.
 
-M2 uses the local filesystem backend; MinIO (S3-compatible) swaps in at M6
+M2 uses the local filesystem backend; MinIO (S3-compatible) swaps in at M7
 behind the same interface (M2 ticket §3 deviation).
 """
 

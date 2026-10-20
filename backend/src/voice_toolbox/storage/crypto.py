@@ -1,6 +1,6 @@
 """AES-256-GCM helpers for the storage layer (M5 ticket §4.1).
 
-Encryption lives here (one place) so the M6 MinIO backend can reuse it behind
+Encryption lives here (one place) so the M7 MinIO backend can reuse it behind
 the same ``StorageBackend`` interface. Each object gets a fresh random nonce;
 the stored blob is ``nonce || ciphertext+tag``.
 """

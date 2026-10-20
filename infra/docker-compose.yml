@@ -1,5 +1,5 @@
 # Dev database for Voice Toolbox (M2).
-# Full stack (API + frontend + MinIO) arrives in M6; this is just Postgres.
+# Full stack (API + frontend + MinIO) arrives in M7; this is just Postgres.
 services:
   db:
     image: postgres:16

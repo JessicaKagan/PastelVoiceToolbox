@@ -2,7 +2,7 @@
 
 Uses pydantic-settings so config can be overridden via a ``.env`` file or
 environment variables (e.g., in tests or deployment). Whenever you update these
-settings, make sure to update .env.example accordingly. Doing so is a requirement for finishing M6.
+settings, make sure to update .env.example accordingly. Doing so is a requirement for finishing M7.
 """
 
 from __future__ import annotations

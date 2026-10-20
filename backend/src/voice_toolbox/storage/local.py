@@ -1,4 +1,4 @@
-"""Local filesystem StorageBackend (dev; MinIO arrives in M6).
+"""Local filesystem StorageBackend (dev; MinIO arrives in M7).
 
 Files are stored under ``settings.audio_storage_dir``. The audio_ref is a
 relative path within that directory. Raw audio is encrypted at rest

@@ -1,6 +1,6 @@
 """StorageBackend interface.
 
-The interface is the seam that lets M2 use the local filesystem and M6 swap
+The interface is the seam that lets M2 use the local filesystem and M7 swap
 in MinIO without touching the API or worker code (M2 ticket §9.2).
 """
 
