@@ -106,7 +106,7 @@
 
 - **M4 candidates:** charts (Recharts), direct goal editing, directional resonance targets (if the dashboard needs them), 401 session-expiry UX.
 - **M5 candidates:** httpOnly cookie auth, refresh tokens, per-user quotas, rate limiting, worker protection, undo-friendly deletion, versioned consent table, raw-audio opt-in UX.
-- **M7 (resolved 2026-10-20):** DO App Platform deployment — S3 storage backend (Spaces), Alembic migrations, CI (tests on push, deploy on `v*` tags), nginx web container, optional RQ worker. See [`plans/m7-deployment.md`](plans/m7-deployment.md). Deferred to post-M7: Celery migration, scheduled purge sweep, presigned URLs, KMS, CI downgrade test, backup restore drill, pre-deploy snapshot automation, migration-failure runbook, dev-side stale-audio cleanup tool.
+- **M7 (resolved 2026-10-20):** DO App Platform deployment — S3 storage backend (Spaces), Alembic migrations, CI (tests on push, deploy on `v*` tags), nginx web container, RQ worker + DO Redis (required) with startup recovery sweep as defense-in-depth. See [`plans/m7-deployment.md`](plans/m7-deployment.md). Deferred to post-M7: Celery migration, scheduled purge sweep, presigned URLs, KMS, CI downgrade test, backup restore drill, pre-deploy snapshot automation, migration-failure runbook, dev-side stale-audio cleanup tool.
 - **Post-M7 / product direction:** real-time feedback, mobile clients, additional goal types, coach/clinical view, guided exercises, guest mode, recording level animation.
 - **Developer/debugging support (ongoing):** worker error logging, E2E test infrastructure, test hooks retrofit.
 - **Research-gated:** F0 reference ranges, validated self-rating instrument, formant ceiling / pitch floor per user group, /i/ decision.

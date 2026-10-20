@@ -9,7 +9,7 @@
 
 ## 1. Summary
 
-Take Pastel from local dev to a **production deployment on DigitalOcean App Platform** (managed container host). This milestone delivers: containerized backend + frontend, S3-compatible audio storage (DO Spaces) behind the existing [`StorageBackend`](backend/src/voice_toolbox/storage/base.py:12) seam, versioned DB migrations (Alembic), CI (tests on push, deploy on version tags), and the production configuration/secrets wiring. The analysis worker extraction (queue interface) is **recommended but optional** — see §5.4.
+Take Pastel from local dev to a **production deployment on DigitalOcean App Platform** (managed container host). This milestone delivers: containerized backend + frontend, S3-compatible audio storage (DO Spaces) behind the existing [`StorageBackend`](backend/src/voice_toolbox/storage/base.py:12) seam, versioned DB migrations (Alembic), CI (tests on push, deploy on version tags), the production configuration/secrets wiring, and the **analysis worker extraction** (minimal queue interface, RQ + Redis) with a **recovery-sweep fallback as defense-in-depth** — see §5.4.
 
 **Why DO App Platform:** managed TLS/routing/health checks remove the ops burden of a self-managed VPS; the CPU-bound Parselmouth analysis worker runs as a separately-scalable component; DO Spaces (S3-compatible) and DO Managed Postgres are first-party managed services. The Dockerfiles and compose file stay portable so a move to another container host (or a VPS) is a config change, not a rewrite.
 
@@ -22,8 +22,9 @@ Take Pastel from local dev to a **production deployment on DigitalOcean App Plat
 - **Containerization** — `backend/Dockerfile` (API + worker share one image), `frontend/Dockerfile` (multi-stage: build → nginx serving static + `/api` reverse proxy)
 - **S3 storage backend** — `S3StorageBackend` (boto3) behind the `StorageBackend` interface, selected by a `storage_backend` config switch; shared contract test suite parametrized over both backends
 - **DB migrations** — Alembic initial migration from current models; dev auto-migrate hook; explicit migrations at deploy
+- **Analysis worker extraction** — minimal queue interface (RQ + Redis) so analysis survives container recycles and scales independently; plus a startup recovery sweep as defense-in-depth
 - **CI** — GitHub Actions: tests on every push; deploy on `v*` tags via DO Container Registry
-- **DO App Platform app spec** — `web` (nginx), `api` (FastAPI), optional `worker` components; DO Managed Postgres; DO Spaces bucket
+- **DO App Platform app spec** — `web` (nginx), `api` (FastAPI), `worker` (RQ), and DO Redis; DO Managed Postgres; DO Spaces bucket
 - **Production config** — `.env.example` updates, secrets documentation, `cookie_secure`/`allowed_origins` for the prod origin
 - **README updates** — deploy docs, release checklist, local-audio-storage documentation
 - **E2E smoke check against the deployed stack** — [`e2e/e2e_check.py`](e2e/e2e_check.py) run against the production URL
@@ -45,11 +46,11 @@ Take Pastel from local dev to a **production deployment on DigitalOcean App Plat
 
 | Spec reference | Spec says | M7 does | Rationale |
 |---|---|---|---|
-| §11.2 worker queue | "BackgroundTasks in v1; the queue interface is the seam for a real queue" | **Minimal queue interface (RQ first) as recommended-but-optional**; recovery-sweep fallback keeps BackgroundTasks viable for alpha | Managed platforms recycle containers; in-process BackgroundTasks strand sessions in `analyzing` on restart. The interface keeps the Celery swap painless |
+| §11.2 worker queue | "BackgroundTasks in v1; the queue interface is the seam for a real queue" | **Minimal queue interface (RQ + Redis) required**, plus a startup recovery sweep as defense-in-depth | Managed platforms recycle containers; in-process BackgroundTasks strand sessions in `analyzing` on restart. The interface keeps the Celery swap painless |
 | §11.3 storage | "Audio uploads move to presigned URLs" | **S3 backend now (boto3 + DO Spaces)**; presigned URLs stay deferred | Managed container filesystems are ephemeral; audio must live in object storage. The `StorageBackend` seam was built for this swap |
 | §13 milestones | "M7 — Deployment: Docker Compose, CI, production config" | **DO App Platform** (managed container host) instead of a self-hosted compose stack | Owner decision: managed platform for TLS/routing/ops; compose stays as the dev/portable blueprint |
 
-M7 introduces **no API or behavioral changes** to the application code beyond the storage backend selection and the optional worker extraction. The API contract is unchanged.
+M7 introduces **no API or behavioral changes** to the application code beyond the storage backend selection and the worker extraction. The API contract is unchanged.
 
 ---
 
@@ -82,16 +83,16 @@ flowchart LR
     W -->|/api reverse proxy| A[api: FastAPI container]
     A --> P[(DO Managed Postgres)]
     A --> S[(DO Spaces bucket)]
-    A -->|enqueue analyze| Q[(Redis - optional)]
-    Q --> K[worker: RQ container - optional]
+    A -->|enqueue analyze| Q[(DO Redis)]
+    Q --> K[worker: RQ container]
     K --> P
     K --> S
 ```
 
 - **web** — nginx serving the built frontend and reverse-proxying `/api/*` to the api component. One container, one component.
-- **api** — FastAPI (uvicorn). Runs migrations at deploy (explicit), serves the API, enqueues analysis jobs (if the queue is taken) or runs them in-process (fallback).
-- **worker** *(optional)* — RQ worker consuming the analysis queue; scales independently of the API.
-- **Managed services** — DO Managed Postgres (daily backups + PITR), DO Spaces bucket (audio), DO Redis *(only if the queue is taken)*.
+- **api** — FastAPI (uvicorn). Runs migrations at deploy (explicit), serves the API, enqueues analysis jobs; the recovery sweep re-enqueues stragglers at boot.
+- **worker** — RQ worker consuming the analysis queue; scales independently of the API.
+- **Managed services** — DO Managed Postgres (daily backups + PITR), DO Spaces bucket (audio), DO Redis (analysis queue).
 
 ### 5.2 Containers
 
@@ -99,7 +100,7 @@ flowchart LR
 - Base: `python:3.14-slim` (matches dev; Parselmouth/Praat wheels available)
 - Install `praat-parselmouth`, `numpy`, and the rest from [`backend/pyproject.toml`](backend/pyproject.toml:11)
 - Copy `src/`; install the package (`pip install .`)
-- Entrypoints: `api` → `uvicorn voice_toolbox.api.app:app --host 0.0.0.0 --port 8000`; `worker` → `python -m voice_toolbox.workers.rq_worker` (if queue taken)
+- Entrypoints: `api` → `uvicorn voice_toolbox.api.app:app --host 0.0.0.0 --port 8000`; `worker` → `python -m voice_toolbox.workers.rq_worker`
 
 **`frontend/Dockerfile`** (multi-stage):
 - Stage 1 (build): `node:24` → `npm ci` → `npm run build` → `dist/`
@@ -115,17 +116,16 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 - `get_storage()` selects the backend from config (module-level, as today).
 - **Contract test suite (drift prevention):** `tests/test_storage_backends.py` parametrized over both backends — save/load round-trip, delete, missing-object behavior, path-traversal guard, encryption round-trip. The S3 leg runs against MinIO-in-compose in CI (and DO Spaces for a prod smoke). This is the hard requirement that keeps the two backends from drifting.
 
-### 5.4 Worker: minimal queue interface (recommended, optional)
+### 5.4 Worker: minimal queue interface (required) + recovery sweep (defense-in-depth)
 
-**Recommended path (take it if M7 size allows):**
-- New [`backend/src/voice_toolbox/workers/queue.py`](backend/src/voice_toolbox/workers/queue.py): a minimal interface — `enqueue_analysis(session_id)` / a worker entrypoint that calls the existing `run_analysis`. First implementation: **RQ + Redis** (small DO managed add-on).
+**Decided 2026-10-20:** M7 takes the worker extraction AND builds the recovery sweep as defense-in-depth.
+
+- New [`backend/src/voice_toolbox/workers/queue.py`](backend/src/voice_toolbox/workers/queue.py): a minimal interface — `enqueue_analysis(session_id)` / a worker entrypoint that calls the existing `run_analysis`. First implementation: **RQ + Redis** (DO managed Redis).
 - The API's `trigger_analysis` endpoint enqueues instead of using `BackgroundTasks`; the worker component consumes.
 - **Celery-painless design:** the interface is 1–2 functions; `run_analysis` stays the pure work function. Swapping RQ → Celery later touches only `queue.py` and the worker entrypoint.
+- **Startup recovery sweep (defense-in-depth):** on API boot, find sessions stuck in `analyzing` (no active worker — e.g., after a container recycle) and re-enqueue them for analysis. Bounds the damage of an interrupted run even with a queue.
 
-**Fallback (if the queue is deferred):**
-- Keep `BackgroundTasks`, but add a **startup recovery sweep**: on API boot, find sessions stuck in `analyzing` (no active worker) and re-run analysis (or mark `failed`). This bounds the damage of a container recycle mid-analysis.
-
-**Either way:** the e2e check must still pass — the API contract (POST `/analyze` → status poll) is unchanged.
+**The e2e check must still pass — the API contract (POST `/analyze` → status poll) is unchanged.**
 
 ### 5.5 Migrations: Alembic (required)
 
@@ -168,15 +168,15 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 | [`backend/src/voice_toolbox/storage/s3.py`](backend/src/voice_toolbox/storage/s3.py) | New — S3 backend |
 | [`backend/src/voice_toolbox/storage/__init__.py`](backend/src/voice_toolbox/storage/__init__.py) | Export `S3StorageBackend`; `get_storage()` selects by config |
 | [`backend/src/voice_toolbox/config.py`](backend/src/voice_toolbox/config.py) | `storage_backend`, S3 settings, `env` flag |
-| [`backend/src/voice_toolbox/workers/queue.py`](backend/src/voice_toolbox/workers/queue.py) | New — minimal queue interface (optional path) |
-| [`backend/src/voice_toolbox/workers/rq_worker.py`](backend/src/voice_toolbox/workers/rq_worker.py) | New — RQ worker entrypoint (optional path) |
-| [`backend/src/voice_toolbox/api/sessions.py`](backend/src/voice_toolbox/api/sessions.py) | `trigger_analysis` → enqueue (optional path) or recovery sweep (fallback) |
+| [`backend/src/voice_toolbox/workers/queue.py`](backend/src/voice_toolbox/workers/queue.py) | New — minimal queue interface (RQ) |
+| [`backend/src/voice_toolbox/workers/rq_worker.py`](backend/src/voice_toolbox/workers/rq_worker.py) | New — RQ worker entrypoint |
+| [`backend/src/voice_toolbox/api/sessions.py`](backend/src/voice_toolbox/api/sessions.py) | `trigger_analysis` → enqueue; recovery sweep at boot |
 | [`backend/alembic/`](backend/alembic) | New — Alembic env + initial migration |
-| [`backend/pyproject.toml`](backend/pyproject.toml) | Add `boto3`, `alembic`; optional `rq`, `redis` |
+| [`backend/pyproject.toml`](backend/pyproject.toml) | Add `boto3`, `alembic`, `rq`, `redis` |
 | [`infra/docker-compose.yml`](infra/docker-compose.yml) | Add MinIO service (CI contract-test leg); keep Postgres |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | New — tests on push |
 | [`.github/workflows/release.yml`](.github/workflows/release.yml) | New — build/push/deploy on `v*` tags |
-| [`infra/app-spec.yml`](infra/app-spec.yml) | New — DO App Platform spec (web, api, worker?, managed services) |
+| [`infra/app-spec.yml`](infra/app-spec.yml) | New — DO App Platform spec (web, api, worker, managed services) |
 | [`.env.example`](.env.example) | New prod settings + secrets notes |
 | [`README.md`](README.md) | Deploy section, release checklist, local-audio-storage note |
 | [`backend/README.md`](backend/README.md) | Local audio storage documentation (owner request), migration workflow |
@@ -209,9 +209,9 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 
 ## 8. Open questions (to resolve during implementation)
 
-- **DO App Platform component sizing** — CPU/RAM for the api and worker components (Parselmouth is CPU-bound). Start small; scale the worker if analysis latency is unacceptable.
-- **Spaces bucket region + CORS** — bucket region choice and whether the API needs CORS config (it shouldn't — uploads go through the API, not direct-to-Spaces, until presigned URLs land).
-- **Domain** — the production domain (affects `allowed_origins`, `og:image` absolute URL from M6, and the app-spec).
-- **Whether the optional worker extraction is taken in M7** — the queue interface + RQ worker, or the recovery-sweep fallback. Owner call at implementation start.
-- **DO Redis** — only needed if the queue path is taken.
-- **Backup retention window** — DO Managed Postgres default vs. a longer window for PITR.
+- **DO App Platform component sizing** — **Resolved (2026-10-20):** both `api` and `worker` start at basic (512 MB / 1 vCPU) — alpha traffic is tiny. The deploy README documents the scale-up path for the worker (professional tier, 1 GB / 2 vCPU, then horizontal) if analysis latency is unacceptable.
+- **Spaces bucket region + CORS** — **Resolved (2026-10-20):** region-agnostic — the bucket is created in the region closest to the App Platform region at implementation. CORS is a non-issue for M7: uploads are API-mediated (no direct-to-Spaces), so bucket CORS is only needed when presigned URLs land (post-M7 backlog).
+- **Domain** — **Resolved (2026-10-20):** use the DO App Platform default domain (`<appname>.ondigitalocean.app`) for alpha; a custom domain is a later change (updates `allowed_origins`, the M6 `og:image` absolute URL, and app-spec routing). Spec uses the default-domain shape; `allowed_origins` is set to the actual app domain at implementation.
+- **Worker extraction** — **Resolved (2026-10-20):** take the queue interface + RQ worker + DO Redis, AND build the recovery sweep as defense-in-depth.
+- **DO Redis** — **Resolved (2026-10-20):** in scope — DO Managed Redis backs the analysis queue (required by the worker extraction decision).
+- **Backup retention window** — **Resolved (2026-10-20):** keep DO's default (7 daily backups + PITR) — sufficient for alpha. The deploy README documents that extending retention is a one-click managed-database upgrade later.
