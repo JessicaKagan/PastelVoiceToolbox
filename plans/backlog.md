@@ -69,6 +69,10 @@
 | **Presigned-URL direct-to-storage uploads** | Scale path for large uploads; not built in v1. | spec §11.3 |
 | **Full Docker Compose stack** | M7: API + Postgres + frontend + MinIO. | spec §13 |
 | **Scheduled purge sweep (replace lazy purge)** | M5 purges soft-deleted recordings lazily on access (report/contour/undelete). At scale, a periodic server task (e.g., Celery beat / APScheduler) should sweep expired recordings so purges happen even for never-accessed data. Natural fit with the M6 worker-queue work. | M5 §4.3 (review) |
+| **CI downgrade test for migrations** | M7 specs Alembic with migration hygiene rules. Future: a CI job that runs `alembic upgrade head` then `downgrade base` on a scratch DB to catch irreversible migrations before they ship. | M7 (deferred from core) |
+| **Backup restore drill** | M7 specs DO Managed Postgres daily backups + PITR. Future: a documented restore exercise — restore a backup to a scratch DB, run the test suite against it, confirm data integrity. A backup never restored is a hope, not a plan. | M7 (deferred from core) |
+| **Pre-deploy snapshot step** | M7 release checklist notes a pre-deploy snapshot. Future: automate an on-demand DO snapshot before any deploy that includes a migration, so restore doesn't depend on the daily schedule. | M7 (deferred from core) |
+| **Migration-failure runbook** | M7 specs Alembic + backups. Future: a written runbook — stop deploy, assess schema-only vs data-corrupting, `alembic downgrade -1` or PITR restore, verify, re-deploy previous release tag. | M7 (deferred from core) |
 
 ---
 
@@ -79,6 +83,7 @@
 | **Worker error logging** | The analysis worker's `except Exception` swallows failures silently (session → `failed` with no traceback), which made the M3 e2e bug hard to diagnose. Log the exception (or store it on the session) before marking failed. | M3 e2e (review) |
 | **E2E test infrastructure** | `e2e/e2e_check.py` is the baseline smoke test (full API flow through the Vite proxy). Build it out into a proper E2E suite (e.g., Playwright for the browser flow incl. mic) in a later milestone. | M3 e2e (review) |
 | **Test hooks (data attributes) for existing components** | The M4 dashboard/report screens now expose `data-testid` + `data-*` attributes so tests assert on the data contract, not copy. The M3 screens (auth, onboarding, session flow) still assert on display text. Retrofit data attributes where possible and update those tests. | M4 §6 (review) |
+| **Dev-side stale-audio cleanup tool** | Local dev accumulates orphaned FLACs in `backend/data/audio` (uploads whose DB rows were deleted, failed sessions, manual DB edits). Add a developer-facing script (e.g., `python -m voice_toolbox.storage.cleanup --dry-run`) that lists/removes audio files with no matching `Recording.audio_ref`. Document in backend README. | M7 (added by owner) |
 
 ---
 
@@ -101,7 +106,7 @@
 
 - **M4 candidates:** charts (Recharts), direct goal editing, directional resonance targets (if the dashboard needs them), 401 session-expiry UX.
 - **M5 candidates:** httpOnly cookie auth, refresh tokens, per-user quotas, rate limiting, worker protection, undo-friendly deletion, versioned consent table, raw-audio opt-in UX.
-- **M7 candidates:** MinIO, full Docker Compose stack, Celery/RQ (if scale demands), scheduled purge sweep.
+- **M7 (resolved 2026-10-20):** DO App Platform deployment — S3 storage backend (Spaces), Alembic migrations, CI (tests on push, deploy on `v*` tags), nginx web container, optional RQ worker. See [`plans/m7-deployment.md`](plans/m7-deployment.md). Deferred to post-M7: Celery migration, scheduled purge sweep, presigned URLs, KMS, CI downgrade test, backup restore drill, pre-deploy snapshot automation, migration-failure runbook, dev-side stale-audio cleanup tool.
 - **Post-M7 / product direction:** real-time feedback, mobile clients, additional goal types, coach/clinical view, guided exercises, guest mode, recording level animation.
 - **Developer/debugging support (ongoing):** worker error logging, E2E test infrastructure, test hooks retrofit.
 - **Research-gated:** F0 reference ranges, validated self-rating instrument, formant ceiling / pitch floor per user group, /i/ decision.
