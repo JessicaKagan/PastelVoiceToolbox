@@ -68,3 +68,4 @@ python e2e/e2e_check.py
   TanStack Query), `e2e/` (smoke check script), `plans/` (specs), `infra/`
   (docker-compose). Route guards live in `frontend/src/auth/guards.tsx`; the
   API client (in-memory token, refresh-on-401) is `frontend/src/api/client.ts`.
+- **Keep READMEs up to date.** Stale READMEs make it harder for developers to install and contribute to Pastel. Whenever you make a major architectural change or update dependencies, inspect the README.md files for out of date information and update it accordingly.
