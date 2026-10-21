@@ -1,0 +1,72 @@
+# Release — deploy on version tags only (M7 ticket §5.6).
+#
+# Emergency hotfixes are releases too: branch off the release tag, fix, bump
+# the patch version, push a new v* tag. There is deliberately no deploy-on-main
+# and no manual dashboard deploy — a tag is the single release mechanism.
+#
+# Required repo secrets:
+#   DO_PAT       — DigitalOcean Personal Access Token (write scope)
+#   DO_REGISTRY  — DO Container Registry name
+#   DO_APP_ID    — DO App Platform app ID (or the app name; doctl resolves both)
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Tag-reminder mitigation: a v* tag must match the app version in
+      # backend/pyproject.toml, so a mis-tagged release fails fast instead of
+      # deploying an unverifiable build.
+      - name: Validate tag matches app version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(sed -nE 's/^version = "([^"]+)"/\1/p' backend/pyproject.toml)"
+          if [ -z "${PKG_VERSION}" ]; then
+            echo "::error::Could not read version from backend/pyproject.toml"
+            exit 1
+          fi
+          if [ "${TAG}" != "${PKG_VERSION}" ]; then
+            echo "::error::Tag v${TAG} does not match backend version ${PKG_VERSION}. Bump backend/pyproject.toml and re-tag."
+            exit 1
+          fi
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+
+      - uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DO_PAT }}
+
+      - name: Log in to DO Container Registry
+        run: doctl registry login
+
+      - name: Build and push API image
+        run: |
+          IMAGE="registry.digitalocean.com/${{ secrets.DO_REGISTRY }}/pastel-api:${TAG}"
+          docker build -t "${IMAGE}" -f backend/Dockerfile backend/
+          docker push "${IMAGE}"
+          echo "API_IMAGE=${IMAGE}" >> "$GITHUB_ENV"
+
+      - name: Build and push web image
+        run: |
+          IMAGE="registry.digitalocean.com/${{ secrets.DO_REGISTRY }}/pastel-web:${TAG}"
+          docker build -t "${IMAGE}" -f frontend/Dockerfile frontend/
+          docker push "${IMAGE}"
+          echo "WEB_IMAGE=${IMAGE}" >> "$GITHUB_ENV"
+
+      - name: Deploy to DO App Platform
+        run: |
+          # Render the app spec with the tagged images and let the platform
+          # reconcile the components (web, api, worker).
+          export API_IMAGE WEB_IMAGE
+          envsubst '${API_IMAGE} ${WEB_IMAGE}' < infra/app-spec.yml > /tmp/app-spec.yml
+          doctl apps update "${{ secrets.DO_APP_ID }}" --spec /tmp/app-spec.yml
