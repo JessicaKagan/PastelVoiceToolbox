@@ -1,8 +1,10 @@
-"""Local filesystem StorageBackend (dev; MinIO arrives in M7).
+"""Local filesystem StorageBackend (dev default).
 
-Files are stored under ``settings.audio_storage_dir``. The audio_ref is a
-relative path within that directory. Raw audio is encrypted at rest
-(AES-256-GCM, M5 ticket §4.1) via :mod:`voice_toolbox.storage.crypto`.
+M7 adds the S3-compatible backend (:mod:`voice_toolbox.storage.s3`) behind the
+same interface; ``get_storage()`` in :mod:`voice_toolbox.storage` selects by
+config. Files here are stored under ``settings.audio_storage_dir``; the
+audio_ref is a relative path within that directory. Raw audio is encrypted at
+rest (AES-256-GCM, M5 ticket §4.1) via :mod:`voice_toolbox.storage.crypto`.
 """
 
 from __future__ import annotations
