@@ -24,6 +24,7 @@ dependencies = [
     "boto3>=1.34",
     "rq>=2.0",
     "redis>=5.0",
+    "alembic>=1.13",
 ]
 
 [project.optional-dependencies]
