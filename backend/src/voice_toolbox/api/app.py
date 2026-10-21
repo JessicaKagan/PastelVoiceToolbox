@@ -41,6 +41,13 @@ def create_app() -> FastAPI:
     app.include_router(dashboard.router, prefix=API_PREFIX)
     app.include_router(stimuli.router, prefix=API_PREFIX)
     app.include_router(users.router, prefix=API_PREFIX)
+
+    # Health probe for platform/deployment checks (M7 ticket §5.1) — returns
+    # 200 so DO App Platform / load balancers can health-check the API.
+    @app.get(f"{API_PREFIX}/health")
+    def health() -> dict:
+        return {"status": "ok"}
+
     return app
 
 
