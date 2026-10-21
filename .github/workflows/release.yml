@@ -54,19 +54,17 @@ jobs:
           IMAGE="registry.digitalocean.com/${{ secrets.DO_REGISTRY }}/pastel-api:${TAG}"
           docker build -t "${IMAGE}" -f backend/Dockerfile backend/
           docker push "${IMAGE}"
-          echo "API_IMAGE=${IMAGE}" >> "$GITHUB_ENV"
 
       - name: Build and push web image
         run: |
           IMAGE="registry.digitalocean.com/${{ secrets.DO_REGISTRY }}/pastel-web:${TAG}"
           docker build -t "${IMAGE}" -f frontend/Dockerfile frontend/
           docker push "${IMAGE}"
-          echo "WEB_IMAGE=${IMAGE}" >> "$GITHUB_ENV"
 
       - name: Deploy to DO App Platform
         run: |
-          # Render the app spec with the tagged images and let the platform
-          # reconcile the components (web, api, worker).
-          export API_IMAGE WEB_IMAGE
-          envsubst '${API_IMAGE} ${WEB_IMAGE}' < infra/app-spec.yml > /tmp/app-spec.yml
+          # Render the app spec with the registry + release tag and let the
+          # platform reconcile the components (web, api, worker).
+          export DOCR_REGISTRY="${{ secrets.DO_REGISTRY }}" TAG="${TAG}"
+          envsubst '${DOCR_REGISTRY} ${TAG}' < infra/app-spec.yml > /tmp/app-spec.yml
           doctl apps update "${{ secrets.DO_APP_ID }}" --spec /tmp/app-spec.yml

@@ -6,10 +6,10 @@ dev vs prod. Every test here is parametrized over both backends, so a behavior
 added to one backend without the other fails the run — this is the drift
 detector.
 
-The S3 leg runs against MinIO (CI / local compose). It is skippable: when the
-test S3 endpoint env vars are absent, the S3 cases skip cleanly so a plain
-`pytest` run (local dev) stays green without a bucket. CI sets them and runs
-the full contract.
+The S3 leg runs against the SeaweedFS S3 fixture (CI / local compose, see
+infra/docker-compose.yml). It is skippable: when the test S3 endpoint env vars
+are absent, the S3 cases skip cleanly so a plain `pytest` run (local dev) stays
+green without a server. CI sets them and runs the full contract.
 """
 
 from __future__ import annotations

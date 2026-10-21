@@ -29,16 +29,13 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-      minio:
-        image: minio/minio:latest
-        command: server /data
+      s3:
+        image: chrislusf/seaweedfs:latest
+        command: server -dir=/data -s3
         ports:
-          - 9000:9000
-        env:
-          MINIO_ROOT_USER: minioadmin
-          MINIO_ROOT_PASSWORD: minioadmin
+          - 8333:8333
         options: >-
-          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000'"
+          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8333'"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 15
@@ -52,14 +49,16 @@ jobs:
       - name: Install backend
         run: pip install -e "backend/[dev]"
 
-      - name: Backend tests (incl. S3 contract leg via MinIO)
+      - name: Backend tests (incl. S3 contract leg via SeaweedFS)
         env:
           # conftest.py hardcodes the test DB URL; these match its values.
-          VOICE_TOOLBOX_TEST_S3_ENDPOINT: http://localhost:9000
+          # SeaweedFS accepts arbitrary access/secret keys (no auth by default);
+          # boto3 still requires them to sign requests.
+          VOICE_TOOLBOX_TEST_S3_ENDPOINT: http://localhost:8333
           VOICE_TOOLBOX_TEST_S3_REGION: us-east-1
           VOICE_TOOLBOX_TEST_S3_BUCKET: ci
-          VOICE_TOOLBOX_TEST_S3_ACCESS_KEY: minioadmin
-          VOICE_TOOLBOX_TEST_S3_SECRET_KEY: minioadmin
+          VOICE_TOOLBOX_TEST_S3_ACCESS_KEY: seaweedfs
+          VOICE_TOOLBOX_TEST_S3_SECRET_KEY: seaweedfs
         run: cd backend && pytest -q
 
   frontend:

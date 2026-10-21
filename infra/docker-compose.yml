@@ -1,5 +1,9 @@
-# Dev database for Voice Toolbox (M2).
-# Full stack (API + frontend + MinIO) arrives in M7; this is just Postgres.
+# Voice Toolbox — dev services (M2 Postgres; M7 adds an S3-compatible fixture).
+#
+# SeaweedFS provides an S3-compatible endpoint so the S3 storage backend's
+# contract tests can run locally without a cloud bucket (run with
+# VOICE_TOOLBOX_TEST_S3_* env vars set — see backend/README.md). Production
+# storage is DO Spaces on App Platform (infra/app-spec.yml).
 services:
   db:
     image: postgres:16
@@ -13,5 +17,16 @@ services:
     volumes:
       - voice_toolbox_pgdata:/var/lib/postgresql/data
 
+  s3:
+    image: chrislusf/seaweedfs:latest
+    container_name: voice-toolbox-s3
+    # `weed server` starts master+volume+filer; -s3 enables the S3 API on :8333.
+    command: server -dir=/data -s3
+    ports:
+      - "8333:8333"
+    volumes:
+      - voice_toolbox_s3:/data
+
 volumes:
   voice_toolbox_pgdata:
+  voice_toolbox_s3:
