@@ -34,8 +34,27 @@ class Settings(BaseSettings):
     # cover the Vite proxy.
     allowed_origins: str = "http://localhost:5173,http://localhost:8000"
 
-    # Storage
+    # Environment (M7 ticket §5.5): gates dev-only conveniences (e.g., the
+    # Alembic dev auto-migrate hook). Production sets `prod`.
+    env: str = "dev"
+
+    # Storage (M7 ticket §5.3): "local" (filesystem, dev default) or "s3"
+    # (S3-compatible object storage — DO Spaces in production). Both backends
+    # implement the same StorageBackend contract (§3) — the S3 leg is tested in
+    # CI against MinIO so the two cannot drift.
+    storage_backend: str = "local"
     audio_storage_dir: str = "./data/audio"
+
+    # S3 / Spaces settings (only used when storage_backend == "s3").
+    s3_endpoint_url: str = ""
+    s3_region: str = ""
+    s3_bucket: str = ""
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+
+    # Redis (M7 ticket §5.4): backs the analysis queue (RQ). Dev default
+    # matches a local Redis; DO Managed Redis URL in production.
+    redis_url: str = "redis://localhost:6379/0"
 
     # Encryption (M5 ticket §4.1). AES-256-GCM key for raw audio at rest.
     # Any-length secret; hashed to 32 bytes at use. Dev default for local
