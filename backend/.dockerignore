@@ -1,0 +1,10 @@
+# Backend build context exclusions (M7 ticket §6).
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+data/
+tests/
+*.egg-info

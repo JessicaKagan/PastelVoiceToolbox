@@ -1,0 +1,9 @@
+# Frontend build context exclusions (M7 ticket §6).
+.git
+node_modules
+dist
+__pycache__
+*.pyc
+.pytest_cache
+coverage
+.vite
