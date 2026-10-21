@@ -33,6 +33,7 @@ from voice_toolbox.db.models import Stimulus, User
 from voice_toolbox.features.pitch import DEFAULT_PITCH_PARAMS
 from voice_toolbox.storage import get_storage
 from voice_toolbox.workers.analysis import run_analysis
+from voice_toolbox.workers.queue import enqueue_analysis
 
 router = APIRouter(tags=["sessions"])
 
@@ -224,13 +225,19 @@ def trigger_analysis(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VoiceSession:
-    """Trigger analysis. Re-analyze allowed; concurrent runs rejected (M2 §12)."""
+    """Trigger analysis. Re-analyze allowed; concurrent runs rejected (M2 §12).
+
+    M7 §5.4: enqueue via the analysis queue (RQ + Redis) when available; fall
+    back to in-process BackgroundTasks when Redis is unreachable (dev/tests).
+    The API contract (status → poll) is unchanged either way.
+    """
     session = _get_owned_session(session_id, current_user, db)
     if session.status == "analyzing":
         raise HTTPException(status_code=409, detail="Analysis already in progress")
     session.status = "analyzing"
     db.commit()
-    background_tasks.add_task(run_analysis, session.id)
+    if not enqueue_analysis(session.id):
+        background_tasks.add_task(run_analysis, session.id)
     db.refresh(session)
     return session
 

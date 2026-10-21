@@ -1,8 +1,9 @@
-"""Analysis worker: the BackgroundTasks target (M2 ticket §9).
+"""Analysis worker: the pure work function for session analysis (M2 ticket §9).
 
-Runs AFTER the request response is sent, so it opens its own DB session and
-commits its own writes — a separate unit of work from the request. The
-request's session is already closed by the time this runs.
+M7 ticket §5.4: ``run_analysis`` is the job target for the analysis queue (RQ)
+and the in-process fallback (FastAPI BackgroundTasks when Redis is
+unavailable). It opens its own DB session and commits its own writes — a
+separate unit of work from the request.
 
 Flow: load recordings → load audio from storage → run M1 analysis per
 recording → store FeatureVectors → compute progress for the user's goals →

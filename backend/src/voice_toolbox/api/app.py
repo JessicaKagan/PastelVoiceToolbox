@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from voice_toolbox.api import auth, dashboard, goals, sessions, stimuli, users
 from voice_toolbox.db.base import Base, SessionLocal, engine
 from voice_toolbox.db.seed import seed_reference_data
+from voice_toolbox.workers.queue import recover_stuck_analyses
 
 API_PREFIX = "/api"
 
@@ -25,6 +26,10 @@ def create_app() -> FastAPI:
         seed_reference_data(db)
     finally:
         db.close()
+
+    # M7 §5.4 defense-in-depth: re-queue any session stranded in "analyzing"
+    # by a container recycle (no-op when none exist).
+    recover_stuck_analyses()
 
     app = FastAPI(title="Pastel Voice Toolbox API", version="0.1.0")
     app.include_router(auth.router, prefix=API_PREFIX)
