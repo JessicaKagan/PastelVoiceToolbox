@@ -63,11 +63,11 @@
 
 | Item | Notes | Source |
 |---|---|---|
-| **MinIO object storage** | S3-compatible storage behind the `StorageBackend` interface (local filesystem in M2). | M2 §3, §9.2 |
+| **Object storage (S3 backend)** | **M7 (resolved):** `S3StorageBackend` (boto3) behind the `StorageBackend` interface; production = DO Spaces, test fixture = SeaweedFS S3 (MinIO/LocalStack archived upstream, 2026-10-21). | M2 §3, §9.2 |
 | **Celery/RQ worker queue** | BackgroundTasks in v1; the queue interface is the seam for a real queue. | spec §11.2 |
 | **WebSockets status push** | Polling in v1; WebSocket endpoint for instant status pushes is a contained change behind the status-check seam. | spec §7.2 |
 | **Presigned-URL direct-to-storage uploads** | Scale path for large uploads; not built in v1. | spec §11.3 |
-| **Full Docker Compose stack** | M7: API + Postgres + frontend + MinIO. | spec §13 |
+| **Full Docker Compose stack** | Was M7: API + Postgres + frontend + object storage. M7 resolved to a managed DO App Platform deployment instead (compose stays as the dev/portable blueprint). | spec §13 |
 | **Scheduled purge sweep (replace lazy purge)** | M5 purges soft-deleted recordings lazily on access (report/contour/undelete). At scale, a periodic server task (e.g., Celery beat / APScheduler) should sweep expired recordings so purges happen even for never-accessed data. Natural fit with the M6 worker-queue work. | M5 §4.3 (review) |
 | **CI downgrade test for migrations** | M7 specs Alembic with migration hygiene rules. Future: a CI job that runs `alembic upgrade head` then `downgrade base` on a scratch DB to catch irreversible migrations before they ship. | M7 (deferred from core) |
 | **Backup restore drill** | M7 specs DO Managed Postgres daily backups + PITR. Future: a documented restore exercise — restore a backup to a scratch DB, run the test suite against it, confirm data integrity. A backup never restored is a hope, not a plan. | M7 (deferred from core) |

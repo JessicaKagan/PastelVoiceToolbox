@@ -287,7 +287,7 @@ Each session includes a brief self-rating (e.g., "how does your voice feel/sound
 
 ### 8.2 Audio storage
 
-- **Raw audio: opt-in only.** Stored encrypted (S3-compatible object storage, e.g., MinIO in v1).
+- **Raw audio: opt-in only.** Stored encrypted (S3-compatible object storage — DO Spaces from M7).
 - **Deletable-by-design:** every recording has a delete path; deletion removes the object and its references.
 - **Undo-friendly deletion:** when a user deletes raw audio, offer a grace period (e.g., 10–15 minutes) during which deletion can be undone, rather than an immediate irreversible delete. Never use a warning when an undo is possible. (Feedback note: not needed for MVP, but designed in from the start.)
 - **Features always stored** (they are the product); raw audio is a convenience.
@@ -362,8 +362,8 @@ React + TypeScript (Vite). Web Audio API / MediaRecorder for recording. Recharts
 | Database | PostgreSQL (JSONB for features/goal configs) |
 | Frontend | React + TypeScript (Vite) |
 | Auth | Self-hosted email/password, argon2, JWT |
-| Audio storage | S3-compatible object storage (MinIO in v1), encrypted |
-| Deployment | Docker Compose (FastAPI + Postgres + frontend + MinIO) |
+| Audio storage | S3-compatible object storage (DO Spaces in v1), encrypted |
+| Deployment | DigitalOcean App Platform (web/nginx + API + RQ worker + Postgres + Redis + Spaces) |
 
 ### 11.2 Worker/queue
 

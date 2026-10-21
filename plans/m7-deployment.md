@@ -114,7 +114,7 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 - Config switch: `VOICE_TOOLBOX_STORAGE_BACKEND=local|s3` (default `local` for dev/tests). S3 settings: endpoint URL, region, bucket, access key, secret key.
 - **Encryption stays in [`crypto.py`](backend/src/voice_toolbox/storage/crypto.py)`** — both backends encrypt at rest with the same AES-256-GCM key. The S3 backend encrypts before upload and decrypts after download, identical to local.
 - `get_storage()` selects the backend from config (module-level, as today).
-- **Contract test suite (drift prevention):** `tests/test_storage_backends.py` parametrized over both backends — save/load round-trip, delete, missing-object behavior, path-traversal guard, encryption round-trip. The S3 leg runs against MinIO-in-compose in CI (and DO Spaces for a prod smoke). This is the hard requirement that keeps the two backends from drifting.
+- **Contract test suite (drift prevention):** `tests/test_storage_backends.py` parametrized over both backends — save/load round-trip, delete, missing-object behavior, path-traversal guard, encryption round-trip. The S3 leg runs against the SeaweedFS S3 fixture in CI/compose (and DO Spaces for a prod smoke). This is the hard requirement that keeps the two backends from drifting. *(Fixture choice changed 2026-10-21: MinIO + LocalStack were archived upstream; SeaweedFS is the maintained replacement.)*
 
 ### 5.4 Worker: minimal queue interface (required) + recovery sweep (defense-in-depth)
 
@@ -140,7 +140,7 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 **Workflow 1 — `ci.yml` (every push, all branches):**
 - Backend: `pip install -e "backend/[dev]"` → `pytest`
 - Frontend: `npm ci` → `tsc -b` → `vitest run` → `eslint .`
-- Storage contract suite: the S3 leg runs against MinIO-in-compose (a compose service added to [`infra/docker-compose.yml`](infra/docker-compose.yml))
+- Storage contract suite: the S3 leg runs against the SeaweedFS fixture in compose (added to [`infra/docker-compose.yml`](infra/docker-compose.yml) — MinIO was archived upstream and replaced 2026-10-21)
 
 **Workflow 2 — `release.yml` (push of `v*` tags only):**
 - Build both images, tag with the release version (`pastel-api:v0.1.0`, `pastel-web:v0.1.0`)
@@ -173,7 +173,7 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 | [`backend/src/voice_toolbox/api/sessions.py`](backend/src/voice_toolbox/api/sessions.py) | `trigger_analysis` → enqueue; recovery sweep at boot |
 | [`backend/alembic/`](backend/alembic) | New — Alembic env + initial migration |
 | [`backend/pyproject.toml`](backend/pyproject.toml) | Add `boto3`, `alembic`, `rq`, `redis` |
-| [`infra/docker-compose.yml`](infra/docker-compose.yml) | Add MinIO service (CI contract-test leg); keep Postgres |
+| [`infra/docker-compose.yml`](infra/docker-compose.yml) | Add SeaweedFS S3 service (CI contract-test leg); keep Postgres |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | New — tests on push |
 | [`.github/workflows/release.yml`](.github/workflows/release.yml) | New — build/push/deploy on `v*` tags |
 | [`infra/app-spec.yml`](infra/app-spec.yml) | New — DO App Platform spec (web, api, worker, managed services) |
@@ -189,7 +189,7 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 
 | Area | Approach |
 |---|---|
-| Storage contract | `tests/test_storage_backends.py` parametrized over local + S3 (MinIO in CI); encryption round-trip on both |
+| Storage contract | `tests/test_storage_backends.py` parametrized over local + S3 (SeaweedFS fixture in CI); encryption round-trip on both |
 | Backend suite | Existing pytest must pass unchanged (no API behavior change) |
 | Frontend suite | Vitest + tsc + lint must pass unchanged |
 | Migrations | `alembic upgrade head` on a fresh DB produces the same schema as `create_all` (verified in CI or a one-off check) |
@@ -197,7 +197,7 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 | Deploy smoke | After a tagged release: register → consent → goal → session → upload → analyze → report renders in the browser |
 
 **Definition of done:**
-- [ ] Both Dockerfiles build; `docker compose` runs the full stack locally (web + api + Postgres + MinIO)
+- [ ] Both Dockerfiles build; `docker compose` runs the full stack locally (web + api + Postgres + SeaweedFS)
 - [ ] S3 backend passes the contract suite; prod uses Spaces, dev uses local
 - [ ] Alembic initial migration applies cleanly; dev auto-migrate works; prod migrations run at deploy
 - [ ] CI green on push; a `v*` tag triggers a successful build + registry push + App Platform deploy
