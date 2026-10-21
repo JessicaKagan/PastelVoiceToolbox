@@ -10,7 +10,8 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from voice_toolbox.api import auth, dashboard, goals, sessions, stimuli, users
-from voice_toolbox.db.base import Base, SessionLocal, engine
+from voice_toolbox.db.base import SessionLocal
+from voice_toolbox.db.migrations import ensure_schema
 from voice_toolbox.db.seed import seed_reference_data
 from voice_toolbox.workers.queue import recover_stuck_analyses
 
@@ -19,7 +20,9 @@ API_PREFIX = "/api"
 
 def create_app() -> FastAPI:
     """Build the application. Call once at startup."""
-    Base.metadata.create_all(bind=engine)
+    # M7 §5.5: dev auto-migrate hook (Alembic); prod migrations run explicitly
+    # at deploy — the app never auto-migrates a production database.
+    ensure_schema()
 
     db = SessionLocal()
     try:
