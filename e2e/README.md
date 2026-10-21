@@ -25,3 +25,7 @@ on the first failed check.
   has a measurable noise floor; a bare pure tone is correctly rejected.
 - Each run creates a fresh user (`e2e-<timestamp>@example.com`) and session in
   the dev database.
+- The same check can run against a **deployed** app: with the backend and Vite
+  (or nginx) reachable, point the script at the deployed origin — the audio
+  upload → analysis → contour walk is contract-independent of how the stack is
+  hosted. This is the deploy smoke test in the M7 definition of done.

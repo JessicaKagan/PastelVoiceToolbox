@@ -87,6 +87,72 @@ The API is documented interactively at `http://localhost:8000/docs` (OpenAPI).
 
 All routes except register/login require `Authorization: Bearer <jwt>`.
 
+## Audio storage (M7)
+
+Raw audio is stored through the `StorageBackend` interface
+(`voice_toolbox/storage/`), selected by `VOICE_TOOLBOX_STORAGE_BACKEND`:
+
+- **`local`** (dev default) — filesystem under `VOICE_TOOLBOX_AUDIO_STORAGE_DIR`
+  (`./data/audio` by default). Recordings are encrypted at rest
+  (AES-256-GCM) before being written, so the files on disk are ciphertext.
+  Audio files accumulate in this directory during development; a cleanup
+  script for stale/orphaned files is a backlogged item.
+- **`s3`** (production) — S3-compatible object storage (DO Spaces on App
+  Platform) via `boto3`. Encrypts before upload and decrypts after download,
+  identical to `local`.
+
+Both backends are exercised by the same contract suite
+(`tests/test_storage_backends.py`) so they cannot drift. To run the S3 leg
+locally, start the SeaweedFS fixture and set the test env vars:
+
+```powershell
+docker compose -f infra/docker-compose.yml up -d s3
+$env:VOICE_TOOLBOX_TEST_S3_ENDPOINT = "http://localhost:8333"
+$env:VOICE_TOOLBOX_TEST_S3_REGION = "us-east-1"
+$env:VOICE_TOOLBOX_TEST_S3_BUCKET = "ci"
+pytest tests/test_storage_backends.py
+```
+
+The S3 settings are read from `VOICE_TOOLBOX_S3_*` env vars (see
+[`.env.example`](../.env.example)); production fills these from a DO Spaces
+bucket.
+
+## Database migrations (M7)
+
+The schema is managed with **Alembic** (no more `create_all` at startup):
+
+- **Dev:** the app runs `alembic upgrade head` automatically at startup (the
+  "dev auto-migrate hook") — nothing to do. Existing pre-Alembic dev databases
+  are stamped once the first time the app boots.
+- **Production:** migrations run explicitly at deploy time via the container
+  entrypoint (`docker-entrypoint.sh` runs `alembic upgrade head` before the
+  server starts); the app itself never auto-migrates a production database.
+
+Common commands (from `backend/`):
+
+```bash
+alembic upgrade head        # apply pending migrations
+alembic downgrade -1        # revert the last migration
+alembic revision --autogenerate -m "describe change"   # new migration
+```
+
+Migration files are date-prefixed (`YYYYMMDD_<revision>_<slug>.py`, set in
+`alembic.ini`) so a directory listing sorts chronologically. Follow migration
+hygiene: additive-first changes (nullable column → backfill → NOT NULL in a
+second migration), and keep destructive operations separate from data
+changes.
+
+## Analysis worker (M7)
+
+`POST /sessions/{id}/analyze` enqueues analysis on the RQ queue
+(`voice_toolbox/workers/queue.py`) when Redis is available; without Redis
+(dev/tests) it falls back to in-process `BackgroundTasks`, so the API contract
+is identical either way. To run the worker separately:
+
+```bash
+python -m voice_toolbox.workers.rq_worker
+```
+
 ## Package layout
 
 ```

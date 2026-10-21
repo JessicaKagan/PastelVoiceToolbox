@@ -28,6 +28,16 @@ React + TypeScript + Vite web app for the Voice Toolbox recording flow (M3): aut
 | `npm run format`        | Prettier (write)                                                      |
 | `npm run test -- --run` | Run the Vitest suite once                                             |
 
+## Production build
+
+`npm run build` type-checks (`tsc -b`) and produces `dist/`. In deployment
+(M7) the built SPA is served by an **nginx container** ([`Dockerfile`](Dockerfile))
+that also reverse-proxies `/api/*` → the API service (`API_UPSTREAM` env var;
+see [`nginx.conf.template`](nginx.conf.template)). The API client uses the
+origin-relative `/api` base URL, so the same build works behind any reverse
+proxy. See [`../README.md`](../README.md) and
+[`../plans/m7-deployment.md`](../plans/m7-deployment.md) for the deploy story.
+
 ## Running tests
 
 **Windows developers should use Powershell.** The Vitest worker fails to initialize when spawned from `cmd.exe` in this environment (a `TypeError: Cannot read properties of undefined (reading 'config')` at the `describe` level — a terminal artifact, not a test failure). From Powershell:
