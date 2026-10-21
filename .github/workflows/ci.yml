@@ -1,0 +1,86 @@
+# CI — test gate on every push / PR (M7 ticket §5.6).
+#
+# Backend: pytest against Postgres, with the S3 contract leg running against a
+# MinIO service container (VOICE_TOOLBOX_TEST_S3_* env vars) so both storage
+# backends are exercised in CI — the drift-prevention requirement.
+# Frontend: npm ci → tsc -b → lint → vitest.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: voice_toolbox
+          POSTGRES_PASSWORD: voice_toolbox_dev
+          POSTGRES_DB: voice_toolbox_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U voice_toolbox"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      minio:
+        image: minio/minio:latest
+        command: server /data
+        ports:
+          - 9000:9000
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin
+        options: >-
+          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install backend
+        run: pip install -e "backend/[dev]"
+
+      - name: Backend tests (incl. S3 contract leg via MinIO)
+        env:
+          # conftest.py hardcodes the test DB URL; these match its values.
+          VOICE_TOOLBOX_TEST_S3_ENDPOINT: http://localhost:9000
+          VOICE_TOOLBOX_TEST_S3_REGION: us-east-1
+          VOICE_TOOLBOX_TEST_S3_BUCKET: ci
+          VOICE_TOOLBOX_TEST_S3_ACCESS_KEY: minioadmin
+          VOICE_TOOLBOX_TEST_S3_SECRET_KEY: minioadmin
+        run: cd backend && pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: cd frontend && npm ci
+
+      - name: Type-check
+        run: cd frontend && npx tsc -b
+
+      - name: Lint
+        run: cd frontend && npm run lint
+
+      - name: Test
+        run: cd frontend && npm run test -- --run
