@@ -63,8 +63,10 @@ jobs:
 
       - name: Deploy to DO App Platform
         run: |
-          # Render the app spec with the registry + release tag and let the
-          # platform reconcile the components (web, api, worker).
-          export DOCR_REGISTRY="${{ secrets.DO_REGISTRY }}" TAG="${TAG}"
-          envsubst '${DOCR_REGISTRY} ${TAG}' < infra/app-spec.yml > /tmp/app-spec.yml
+          # Render the app spec with the release tag and let the platform
+          # reconcile the components (web, api, worker). DOCR image components
+          # keep an empty `registry` field — App Platform resolves the
+          # account's linked container registry. DO_REGISTRY is used above only
+          # to build/push the images.
+          TAG="${TAG}" envsubst '${TAG}' < infra/app-spec.yml > /tmp/app-spec.yml
           doctl apps update "${{ secrets.DO_APP_ID }}" --spec /tmp/app-spec.yml

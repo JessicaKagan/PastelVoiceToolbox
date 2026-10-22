@@ -1,12 +1,17 @@
 # DO App Platform spec (M7 ticket §5.1, §5.6).
 #
-# Rendered by .github/workflows/release.yml: envsubst substitutes
-# ${DOCR_REGISTRY} and ${TAG} with the release values. Secret values
+# Rendered by .github/workflows/release.yml (and by the owner at first
+# provisioning, see plans/m7-deployment-runbook.md): envsubst substitutes
+# ${TAG} with the release version. Image components use registry_type DOCR
+# with an EMPTY registry field — App Platform resolves the account's linked
+# container registry automatically (per DO app-spec docs). Secret values
 # (${secret.*}) are stored as DO App Platform secrets by the owner at first
 # provisioning; ${db.DATABASE_URL} / ${redis.URI} are interpolated by the
 # platform from the managed databases declared below.
 #
-# Components: web (nginx SPA + /api proxy), api (FastAPI), worker (RQ).
+# Components: web (nginx SPA), api (FastAPI), worker (RQ).
+# Ingress is EXPLICIT (never rely on implicit routes): /api → api (prefix
+# preserved — FastAPI routes live under /api), everything else → web.
 
 name: pastel
 region: nyc   # adjust to match the Spaces bucket region at provisioning
@@ -21,14 +26,28 @@ databases:
     engine: REDIS
     production: true
 
+# Single public entry point: the web component (nginx) serves the SPA and
+# reverse-proxies /api internally to the api component (API_UPSTREAM). The api
+# component is NOT in the ingress rules — it is internal-only, reachable at
+# http://api:8000. Declaring ingress explicitly also stops App Platform from
+# auto-creating a "/" route for every service with an http_port (which caused
+# the earlier "path prefix / already in use" validation error).
+ingress:
+  rules:
+    - component:
+        name: web
+      match:
+        path:
+          prefix: /
+
 services:
   # Web: nginx serving the built SPA and reverse-proxying /api to the api
-  # component. No ROOT permissions; only port 80.
+  # component. Single public entry point on the default domain.
   - name: web
     http_port: 80
     image:
       registry_type: DOCR
-      registry: ${DOCR_REGISTRY}
+      registry: ""
       repository: pastel-web
       tag: ${TAG}
     instance_size_slug: basic-xxs
@@ -48,7 +67,7 @@ services:
     http_port: 8000
     image:
       registry_type: DOCR
-      registry: ${DOCR_REGISTRY}
+      registry: ""
       repository: pastel-api
       tag: ${TAG}
     instance_size_slug: basic-xxs
@@ -96,12 +115,12 @@ services:
       initial_delay_seconds: 20
       period_seconds: 30
 
-  # Worker: RQ analysis worker, scaled independently of the API. Same image,
-  # different run command. No HTTP port.
+# RQ analysis worker: shares the backend image, not publicly routable.
+workers:
   - name: worker
     image:
       registry_type: DOCR
-      registry: ${DOCR_REGISTRY}
+      registry: ""
       repository: pastel-api
       tag: ${TAG}
     instance_size_slug: basic-xxs
