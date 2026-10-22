@@ -1,8 +1,8 @@
 # CI — test gate on every push / PR (M7 ticket §5.6).
 #
 # Backend: pytest against Postgres, with the S3 contract leg running against a
-# MinIO service container (VOICE_TOOLBOX_TEST_S3_* env vars) so both storage
-# backends are exercised in CI — the drift-prevention requirement.
+# SeaweedFS service container (VOICE_TOOLBOX_TEST_S3_* env vars) so both
+# storage backends are exercised in CI — the drift-prevention requirement.
 # Frontend: npm ci → tsc -b → lint → vitest.
 
 name: CI
@@ -25,7 +25,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U voice_toolbox"
+          --health-cmd "pg_isready -U voice_toolbox -d voice_toolbox_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -34,8 +34,12 @@ jobs:
         command: server -dir=/data -s3
         ports:
           - 8333:8333
+        # The image is Alpine-based (no bash, no /dev/tcp). Probe the kernel's
+        # TCP listener table instead: port 8333 = 0x208D, and grep + /proc
+        # exist in any Linux container. This is a true readiness check — it
+        # only passes once something is actually listening on 8333.
         options: >-
-          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8333'"
+          --health-cmd "grep -hq ':208D' /proc/net/tcp /proc/net/tcp6"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 15
