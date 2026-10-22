@@ -63,10 +63,14 @@ jobs:
 
       - name: Deploy to DO App Platform
         run: |
-          # Render the app spec with the release tag and let the platform
-          # reconcile the components (web, api, worker). DOCR image components
-          # keep an empty `registry` field — App Platform resolves the
-          # account's linked container registry. DO_REGISTRY is used above only
-          # to build/push the images.
-          TAG="${TAG}" envsubst '${TAG}' < infra/app-spec.yml > /tmp/app-spec.yml
-          doctl apps update "${{ secrets.DO_APP_ID }}" --spec /tmp/app-spec.yml
+          # Fetch DO's OWN current spec (which matches the app's internal
+          # representation — re-submitting the hand-authored infra/app-spec.yml
+          # causes "cannot create and delete a database in a single spec
+          # change" because the database/cluster attachments can't be matched
+          # by name on update). We only mutate the image tags to the release
+          # version; everything else (envs, ingress, databases) is left as-is.
+          doctl apps get "${{ secrets.DO_APP_ID }}" -o json | jq '.[0].spec' \
+            | jq --arg tag "${TAG}" '
+                (.services[]?.image.tag, .workers[]?.image.tag) |= $tag
+              ' > /tmp/app-spec.json
+          doctl apps update "${{ secrets.DO_APP_ID }}" --spec /tmp/app-spec.json

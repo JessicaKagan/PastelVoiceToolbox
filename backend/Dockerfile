@@ -1,12 +1,17 @@
 # Backend image: API and analysis worker (M7 ticket §5.2).
 #
-# Single image, two entrypoints (selected per DO App Platform component):
-#   - api:    uvicorn (default CMD)
-#   - worker: python -m voice_toolbox.workers.rq_worker (overridden in app-spec)
+# Single image, two run commands (selected per DO App Platform component):
+#   - api:    docker-entrypoint.sh uvicorn voice_toolbox.api.app:app ...
+#   - worker: docker-entrypoint.sh /usr/local/bin/python3 -m voice_toolbox.workers.rq_worker
 #
-# The entrypoint runs `alembic upgrade head` before starting (container start
-# happens on deploy) — this is the explicit-at-deploy migration mechanism on
-# App Platform, which has no separate job runner.
+# IMPORTANT: App Platform's run_command OVERRIDES the Dockerfile ENTRYPOINT,
+# so the app-spec run commands must invoke docker-entrypoint.sh EXPLICITLY
+# (see infra/app-spec.yml). The entrypoint runs `alembic upgrade head` before
+# starting, but ONLY when VOICE_TOOLBOX_RUN_MIGRATIONS=true (set on the api
+# component; the worker sets it false so it can start without a DB
+# connection). Container start happens on deploy — this is the
+# explicit-at-deploy migration mechanism on App Platform, which has no
+# separate job runner.
 
 FROM python:3.14-slim
 

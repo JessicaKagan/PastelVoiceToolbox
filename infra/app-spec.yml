@@ -6,8 +6,12 @@
 # with an EMPTY registry field — App Platform resolves the account's linked
 # container registry automatically (per DO app-spec docs). Secret values
 # (${secret.*}) are stored as DO App Platform secrets by the owner at first
-# provisioning; ${db.DATABASE_URL} / ${redis.URI} are interpolated by the
-# platform from the managed databases declared below.
+# provisioning; ${pastel-pg.DATABASE_URL} / ${pastel-valkey.REDIS_URL} are
+# interpolated by the platform from the managed databases declared below.
+# NOTE: the bindable prefix is the database COMPONENT name (the `name` field
+# in the databases array). This app names its components after the clusters
+# (pastel-pg / pastel-valkey) — if you re-provision with different names,
+# update the envs below to match.
 #
 # Components: web (nginx SPA), api (FastAPI), worker (RQ).
 # Ingress is EXPLICIT (never rely on implicit routes): /api → api (prefix
@@ -16,24 +20,41 @@
 name: pastel
 region: nyc   # adjust to match the Spaces bucket region at provisioning
 
+# Production databases require an existing DBaaS cluster (cluster_name) —
+# App Platform cannot auto-provision production DBs. The owner creates these
+# two clusters in the DO console BEFORE creating the app (see the runbook,
+# Phase D-1b): cluster "pastel-pg" (PostgreSQL 16, db-s-1vcpu-1gb) and
+# cluster "pastel-valkey" (Valkey — DO's Redis-compatible replacement; RQ and
+# the redis client speak the same RESP protocol, so no code change). If you
+# chose different names, update them here (or in the rendered copy) to match.
 databases:
-  - name: db
+  - name: pastel-pg
     engine: PG
     production: true
+    cluster_name: pastel-pg
     size: db-s-1vcpu-1gb
     version: "16"
-  - name: redis
-    engine: REDIS
+  - name: pastel-valkey
+    engine: VALKEY
     production: true
+    cluster_name: pastel-valkey
 
-# Single public entry point: the web component (nginx) serves the SPA and
-# reverse-proxies /api internally to the api component (API_UPSTREAM). The api
-# component is NOT in the ingress rules — it is internal-only, reachable at
-# http://api:8000. Declaring ingress explicitly also stops App Platform from
-# auto-creating a "/" route for every service with an http_port (which caused
-# the earlier "path prefix / already in use" validation error).
+# App Platform auto-creates a "/" ingress rule for EVERY service that declares
+# an http_port (that was the source of the "path prefix / already in use"
+# errors). Declaring ingress explicitly does NOT disable that, so every HTTP
+# service must be named in a rule here:
+#   - /api → api (prefix preserved: FastAPI routes live under /api, and App
+#     Platform trims the matched prefix by default)
+#   - /    → web (SPA; nginx also reverse-proxies /api → api:8000 internally,
+#     useful for local docker-compose mode)
 ingress:
   rules:
+    - component:
+        name: api
+        preserve_path_prefix: true
+      match:
+        path:
+          prefix: /api
     - component:
         name: web
       match:
@@ -60,9 +81,12 @@ services:
       initial_delay_seconds: 10
       period_seconds: 30
 
-  # API: FastAPI (uvicorn). The entrypoint runs `alembic upgrade head` at
-  # container start (the explicit-at-deploy migration step on App Platform,
-  # which has no separate job runner) before starting the server.
+  # API: FastAPI (uvicorn). The run command EXPLICITLY invokes the image
+  # entrypoint (docker-entrypoint.sh) because App Platform's run_command
+  # OVERRIDES the Dockerfile ENTRYPOINT — without it, `alembic upgrade head`
+  # would never run. The entrypoint applies migrations (the explicit-at-deploy
+  # migration step on App Platform, which has no separate job runner) then
+  # execs uvicorn.
   - name: api
     http_port: 8000
     image:
@@ -71,16 +95,18 @@ services:
       repository: pastel-api
       tag: ${TAG}
     instance_size_slug: basic-xxs
-    run_command: uvicorn voice_toolbox.api.app:app --host 0.0.0.0 --port 8000
+    run_command: docker-entrypoint.sh uvicorn voice_toolbox.api.app:app --host 0.0.0.0 --port 8000
     envs:
       - key: VOICE_TOOLBOX_ENV
         value: prod
+      - key: VOICE_TOOLBOX_RUN_MIGRATIONS
+        value: "true"
       - key: VOICE_TOOLBOX_DATABASE_URL
         scope: RUN_TIME
-        value: ${db.DATABASE_URL}
+        value: ${pastel-pg.DATABASE_URL}
       - key: VOICE_TOOLBOX_REDIS_URL
         scope: RUN_TIME
-        value: ${redis.URI}
+        value: ${pastel-valkey.REDIS_URL}
       - key: VOICE_TOOLBOX_STORAGE_BACKEND
         value: s3
       - key: VOICE_TOOLBOX_S3_ENDPOINT_URL
@@ -115,7 +141,11 @@ services:
       initial_delay_seconds: 20
       period_seconds: 30
 
-# RQ analysis worker: shares the backend image, not publicly routable.
+# RQ analysis worker: shares the backend image, not publicly routable. The run
+# command invokes the entrypoint explicitly (App Platform overrides the image
+# ENTRYPOINT with run_command); the entrypoint skips migrations for the worker
+# (VOICE_TOOLBOX_RUN_MIGRATIONS=false) and execs the RQ worker. The full path
+# to python3 avoids any PATH-resolution surprises.
 workers:
   - name: worker
     image:
@@ -124,16 +154,20 @@ workers:
       repository: pastel-api
       tag: ${TAG}
     instance_size_slug: basic-xxs
-    run_command: python -m voice_toolbox.workers.rq_worker
+    run_command: docker-entrypoint.sh /usr/local/bin/python3 -m voice_toolbox.workers.rq_worker
     envs:
       - key: VOICE_TOOLBOX_ENV
         value: prod
+      # Migrations are the api's job; the worker must start without needing a
+      # DB connection (a DB hiccup must not crash RQ before it connects).
+      - key: VOICE_TOOLBOX_RUN_MIGRATIONS
+        value: "false"
       - key: VOICE_TOOLBOX_DATABASE_URL
         scope: RUN_TIME
-        value: ${db.DATABASE_URL}
+        value: ${pastel-pg.DATABASE_URL}
       - key: VOICE_TOOLBOX_REDIS_URL
         scope: RUN_TIME
-        value: ${redis.URI}
+        value: ${pastel-valkey.REDIS_URL}
       - key: VOICE_TOOLBOX_STORAGE_BACKEND
         value: s3
       - key: VOICE_TOOLBOX_S3_ENDPOINT_URL
@@ -158,3 +192,4 @@ workers:
 # Secrets the owner must create before the first deploy (see deploy README):
 #   S3_ENDPOINT_URL, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY,
 #   JWT_SECRET, ENCRYPTION_KEY
+
