@@ -363,7 +363,7 @@ React + TypeScript (Vite). Web Audio API / MediaRecorder for recording. Recharts
 | Frontend | React + TypeScript (Vite) |
 | Auth | Self-hosted email/password, argon2, JWT |
 | Audio storage | S3-compatible object storage (DO Spaces in v1), encrypted |
-| Deployment | DigitalOcean App Platform (web/nginx + API + RQ worker + Postgres + Redis + Spaces) |
+| Deployment | DigitalOcean App Platform (web/nginx + API + RQ worker + Postgres + Valkey + Spaces) |
 
 ### 11.2 Worker/queue
 
@@ -403,7 +403,7 @@ Parselmouth analysis is CPU-bound and single-threaded. Analysis runs in a **work
 4. **M4 — Frontend reporting:** Session report + composite dashboard (F0 gauge, resonance trends, dual-track).
 5. **M5 — Privacy & hardening:** Audio opt-in flow, encryption, deletion paths, consent UX.
 6. **M6 — Rebranding:** Brand foundation (tokens, typography, logo/favicon), marketing-copy pass from an owner-written copy catalog, and branding assets (title, meta description, OG tags). Appearance is a pass over the existing screens — theme tokens re-skin the app without a layout redesign; marketing copy is hand-written by the owner and drops into the copy catalog.
-7. **M7 — Deployment:** Production launch on DigitalOcean App Platform (managed container host): containerized backend + frontend (nginx), S3-compatible audio storage (DO Spaces) behind the `StorageBackend` seam, Alembic migrations, CI (tests on push, deploy on `v*` tags via DO Container Registry), analysis worker extraction (minimal queue interface, RQ + DO Redis, with a startup recovery sweep as defense-in-depth), and production config/secrets. See [`plans/m7-deployment.md`](plans/m7-deployment.md).
+7. **M7 — Deployment:** Production launch on DigitalOcean App Platform (managed container host): containerized backend + frontend (nginx), S3-compatible audio storage (DO Spaces) behind the `StorageBackend` seam, Alembic migrations, CI (tests on push, deploy on `v*` tags via DO Container Registry), analysis worker extraction (minimal queue interface, RQ + DO Valkey [Redis-compatible], with a startup recovery sweep as defense-in-depth), and production config/secrets. See [`plans/m7-deployment.md`](plans/m7-deployment.md).
 
 Each milestone is independently verifiable; the vertical slice is complete at M4 (user can set a goal, record, and see progress).
 

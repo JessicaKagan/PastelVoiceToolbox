@@ -24,7 +24,7 @@ Take Pastel from local dev to a **production deployment on DigitalOcean App Plat
 - **DB migrations** — Alembic initial migration from current models; dev auto-migrate hook; explicit migrations at deploy
 - **Analysis worker extraction** — minimal queue interface (RQ + Redis) so analysis survives container recycles and scales independently; plus a startup recovery sweep as defense-in-depth
 - **CI** — GitHub Actions: tests on every push; deploy on `v*` tags via DO Container Registry
-- **DO App Platform app spec** — `web` (nginx), `api` (FastAPI), `worker` (RQ), and DO Redis; DO Managed Postgres; DO Spaces bucket
+- **DO App Platform app spec** — `web` (nginx), `api` (FastAPI), `worker` (RQ), and DO Valkey (Redis-compatible); DO Managed Postgres; DO Spaces bucket
 - **Production config** — `.env.example` updates, secrets documentation, `cookie_secure`/`allowed_origins` for the prod origin
 - **README updates** — deploy docs, release checklist, local-audio-storage documentation
 - **E2E smoke check against the deployed stack** — [`e2e/e2e_check.py`](e2e/e2e_check.py) run against the production URL
@@ -83,7 +83,7 @@ flowchart LR
     W -->|/api reverse proxy| A[api: FastAPI container]
     A --> P[(DO Managed Postgres)]
     A --> S[(DO Spaces bucket)]
-    A -->|enqueue analyze| Q[(DO Redis)]
+    A -->|enqueue analyze| Q[(DO Valkey)]
     Q --> K[worker: RQ container]
     K --> P
     K --> S
@@ -92,7 +92,7 @@ flowchart LR
 - **web** — nginx serving the built frontend and reverse-proxying `/api/*` to the api component. One container, one component.
 - **api** — FastAPI (uvicorn). Runs migrations at deploy (explicit), serves the API, enqueues analysis jobs; the recovery sweep re-enqueues stragglers at boot.
 - **worker** — RQ worker consuming the analysis queue; scales independently of the API.
-- **Managed services** — DO Managed Postgres (daily backups + PITR), DO Spaces bucket (audio), DO Redis (analysis queue).
+- **Managed services** — DO Managed Postgres (daily backups + PITR), DO Spaces bucket (audio), DO Valkey (analysis queue; Redis-compatible).
 
 ### 5.2 Containers
 
@@ -120,7 +120,7 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 
 **Decided 2026-10-20:** M7 takes the worker extraction AND builds the recovery sweep as defense-in-depth.
 
-- New [`backend/src/voice_toolbox/workers/queue.py`](backend/src/voice_toolbox/workers/queue.py): a minimal interface — `enqueue_analysis(session_id)` / a worker entrypoint that calls the existing `run_analysis`. First implementation: **RQ + Redis** (DO managed Redis).
+- New [`backend/src/voice_toolbox/workers/queue.py`](backend/src/voice_toolbox/workers/queue.py): a minimal interface — `enqueue_analysis(session_id)` / a worker entrypoint that calls the existing `run_analysis`. First implementation: **RQ + Redis** (protocol; the DO-managed service is Valkey, a drop-in Redis-compatible replacement).
 - The API's `trigger_analysis` endpoint enqueues instead of using `BackgroundTasks`; the worker component consumes.
 - **Celery-painless design:** the interface is 1–2 functions; `run_analysis` stays the pure work function. Swapping RQ → Celery later touches only `queue.py` and the worker entrypoint.
 - **Startup recovery sweep (defense-in-depth):** on API boot, find sessions stuck in `analyzing` (no active worker — e.g., after a container recycle) and re-enqueue them for analysis. Bounds the damage of an interrupted run even with a queue.
@@ -212,6 +212,6 @@ The nginx conf is the single place the `/api` upstream is defined; the api compo
 - **DO App Platform component sizing** — **Resolved (2026-10-20):** both `api` and `worker` start at basic (512 MB / 1 vCPU) — alpha traffic is tiny. The deploy README documents the scale-up path for the worker (professional tier, 1 GB / 2 vCPU, then horizontal) if analysis latency is unacceptable.
 - **Spaces bucket region + CORS** — **Resolved (2026-10-20):** region-agnostic — the bucket is created in the region closest to the App Platform region at implementation. CORS is a non-issue for M7: uploads are API-mediated (no direct-to-Spaces), so bucket CORS is only needed when presigned URLs land (post-M7 backlog).
 - **Domain** — **Resolved (2026-10-20):** use the DO App Platform default domain (`<appname>.ondigitalocean.app`) for alpha; a custom domain is a later change (updates `allowed_origins`, the M6 `og:image` absolute URL, and app-spec routing). Spec uses the default-domain shape; `allowed_origins` is set to the actual app domain at implementation.
-- **Worker extraction** — **Resolved (2026-10-20):** take the queue interface + RQ worker + DO Redis, AND build the recovery sweep as defense-in-depth.
-- **DO Redis** — **Resolved (2026-10-20):** in scope — DO Managed Redis backs the analysis queue (required by the worker extraction decision).
+- **Worker extraction** — **Resolved (2026-10-20):** take the queue interface + RQ worker + DO Valkey, AND build the recovery sweep as defense-in-depth.
+- **DO Valkey (was Redis)** — **Resolved (2026-10-20, updated 2026-10-22):** in scope — DO's managed Valkey (Redis-compatible; DO no longer offers Redis) backs the analysis queue (required by the worker extraction decision).
 - **Backup retention window** — **Resolved (2026-10-20):** keep DO's default (7 daily backups + PITR) — sufficient for alpha. The deploy README documents that extending retention is a one-click managed-database upgrade later.
