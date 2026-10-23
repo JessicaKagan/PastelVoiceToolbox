@@ -13,10 +13,14 @@ must both be running. Run from the repo root:
 
     python e2e/e2e_check.py
 
-To test against a production backend, set the PASTEL_E2E_BASE_URL property to point
-where you need it, skip running a local backend, and use the following command (in bash):
-    
-PASTEL_E2E_BASE_URL="https://<appname>.ondigitalocean.app/api" python e2e/e2e_check.py
+To test against a production backend, point the script at the deployed origin
+with the --base-url flag (or the PASTEL_E2E_BASE_URL env var) — no local
+backend or frontend is needed:
+
+    python e2e/e2e_check.py --base-url https://<appname>.ondigitalocean.app/api
+
+    # PowerShell equivalent using the env var (session-scoped):
+    $env:PASTEL_E2E_BASE_URL="https://<appname>.ondigitalocean.app/api"; python e2e/e2e_check.py
 
 The synthetic WAV includes leading/trailing silence so the SNR quality check
 has a measurable noise floor (a bare pure tone is correctly rejected).
@@ -24,6 +28,7 @@ has a measurable noise floor (a bare pure tone is correctly rejected).
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import math
@@ -35,7 +40,26 @@ import urllib.request
 import wave
 from typing import Any
 
-BASE = os.environ.get("PASTEL_E2E_BASE_URL", "http://localhost:5173/api")
+DEFAULT_BASE_URL = "http://localhost:5173/api"
+REQUEST_TIMEOUT = 30  # seconds; fail fast instead of hanging on a dead target
+
+
+def _resolve_base_url() -> str:
+    """Resolve the API base URL: --base-url flag > PASTEL_E2E_BASE_URL env var > localhost default."""
+    parser = argparse.ArgumentParser(description="Run the Pastel end-to-end smoke check.")
+    parser.add_argument(
+        "--base-url",
+        help=(
+            "API base URL to test, e.g. https://<app>.ondigitalocean.app/api. "
+            "Overrides the PASTEL_E2E_BASE_URL env var; defaults to the local Vite proxy "
+            f"({DEFAULT_BASE_URL})."
+        ),
+    )
+    args = parser.parse_args()
+    return args.base_url or os.environ.get("PASTEL_E2E_BASE_URL", DEFAULT_BASE_URL)
+
+
+BASE = _resolve_base_url()
 
 
 def request(
@@ -46,7 +70,13 @@ def request(
     raw_body: bytes | None = None,
     content_type: str | None = None,
 ) -> tuple[int, Any]:
-    """Send a request and return (status, parsed JSON body)."""
+    """Send a request and return (status, parsed JSON body).
+
+    On an HTTP error, prints a diagnostic line (method, path, status, base URL)
+    before returning so failures are self-explanatory. On a connection error,
+    prints a friendly message naming the base URL in use and exits — a bare
+    traceback tells you nothing about which target was being tested.
+    """
     url = BASE + path
     data = raw_body if raw_body is not None else (json.dumps(body).encode() if body is not None else None)
     headers: dict[str, str] = {}
@@ -56,7 +86,7 @@ def request(
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
             raw = resp.read()
             return resp.status, json.loads(raw) if raw else None
     except urllib.error.HTTPError as err:
@@ -65,7 +95,15 @@ def request(
             detail = json.loads(raw)
         except Exception:
             detail = {"detail": raw.decode(errors="replace")}
+        print(f"  !! {method} {path} -> HTTP {err.code} (base: {BASE}) body={raw[:200]!r}")
         return err.code, detail
+    except urllib.error.URLError as err:
+        print(
+            f"  !! {method} {path} -> could not reach {BASE}: {err.reason}\n"
+            f"     Is the target running? For production, pass --base-url or set "
+            f"PASTEL_E2E_BASE_URL (e.g. --base-url https://<app>.ondigitalocean.app/api)."
+        )
+        raise SystemExit(1)
 
 
 def make_wav(duration: float = 2.0, sample_rate: int = 44100, frequency: float = 200.0) -> bytes:

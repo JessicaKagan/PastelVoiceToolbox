@@ -309,25 +309,25 @@ the app becomes live.
 2. **Health endpoints** (just click them in a browser):
    - `https://<appname>.ondigitalocean.app/api/health` → `{"status":"ok"}`
    - The app root → the Pastel home page loads.
-3. **Full API smoke test.** The e2e script is hardcoded to localhost; point it
-   at prod with a one-line change (or have an agent make
-   `BASE` read an env var):
+3. **Full API smoke test.** The e2e script targets the local Vite proxy by
+   default; point it at prod with the `--base-url` flag (or the
+   `PASTEL_E2E_BASE_URL` env var). No local backend or frontend is needed for
+   the production test:
 
-   ```python
-   # e2e/e2e_check.py, line 30:
-   BASE = "http://localhost:5173/api"                      # before
-   BASE = os.environ.get("E2E_BASE_URL", "http://localhost:5173/api")  # after (+ import os)
-   ```
+   ```powershell
+   # PowerShell (flag — simplest):
+   python e2e/e2e_check.py --base-url https://<appname>.ondigitalocean.app/api
 
-   then:
-
-   ```bash
-   E2E_BASE_URL="https://<appname>.ondigitalocean.app/api" python e2e/e2e_check.py
+   # PowerShell (env var — session-scoped, so set it in the same command):
+   $env:PASTEL_E2E_BASE_URL="https://<appname>.ondigitalocean.app/api"; python e2e/e2e_check.py
    ```
 
    This walks register → consent → goal → session → audio upload → analysis →
    contour **against the real production stack** (including Spaces). This is
-   also the M7 definition-of-done deploy smoke test.
+   also the M7 definition-of-done deploy smoke test. On failure the script
+   prints the HTTP status and the base URL it was hitting, so a
+   `connection refused` against `localhost:5173` means the flag/env var didn't
+   take effect.
 
 4. **Browser walkthrough:** register a real account, go through onboarding,
    start a session, record (allow mic), review the report. Confirm the report
