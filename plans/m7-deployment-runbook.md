@@ -1,8 +1,9 @@
 # M7 Deployment Runbook — First Production Launch
 
-A step-by-step guide for deploying Pastel to production, written for someone
-who has deployed a static site before but not a multi-service app. Everything
-Pastel needs on DigitalOcean (DO) is described here: the **App Platform** app
+A step-by-step guide for deploying Pastel to production. This document
+assumes you're familiar with git repo and Github management, and should teach
+you everything you need in order to bootstrap a Pastel server using DigitalOcean (DO). 
+Everything Pastel needs on DigitalOcean is described here: the **App Platform** app
 (three containers: web/nginx, api/FastAPI, worker/RQ), a **managed Postgres**
 database, a **managed Valkey** (Redis-compatible) database, and a **Spaces
 bucket** for audio. The code side is done — this is the point-and-click +
@@ -19,8 +20,7 @@ git-tag part.
 
 ## 0. What you need before starting
 
-- A **GitHub account** and a new empty repository (created in the browser;
-  keep it empty — don't add a README, that causes a push conflict).
+- A **GitHub account** and access to the Pastel repo (implied, if you're reading this).
 - A **DigitalOcean account** (sign up, add a payment method).
 - **Local git** working (you already have this — the project is a git repo).
 - About an hour, and the ability to follow copy-paste steps.
