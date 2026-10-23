@@ -1,4 +1,4 @@
-# Voice Toolbox — Frontend
+# Pastel Voice Toolbox — Frontend
 
 React + TypeScript + Vite web app for the Voice Toolbox recording flow (M3): auth, onboarding (consent + goal wizard), and the guided session flow (mic gate → ×3 /a/ trials → self-rating → analyze).
 

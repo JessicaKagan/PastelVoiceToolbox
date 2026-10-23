@@ -1,4 +1,4 @@
-# Voice Toolbox — dev services (M2 Postgres; M7 adds an S3-compatible fixture).
+# Pastel Voice Toolbox — dev services (M2 Postgres; M7 adds an S3-compatible fixture).
 #
 # SeaweedFS provides an S3-compatible endpoint so the S3 storage backend's
 # contract tests can run locally without a cloud bucket (run with

@@ -1,4 +1,4 @@
-# Voice Toolbox — Future Backlog (Post-M6 Triage)
+# Pastel Voice Toolbox — Future Backlog (Post-M6 Triage)
 
 **Purpose:** Track features and decisions deferred during M1–M3 spec work. Items here are **not committed** to any milestone — they're candidates for future triage. When a milestone is specced, review this list for items that should be pulled in.
 

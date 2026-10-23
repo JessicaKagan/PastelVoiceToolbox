@@ -82,7 +82,11 @@ cd frontend
 npm install
 ```
 
-See the [frontend](frontend\README.md), [backend](backend\README.md), and end to end [testing](e2e\README.md) READMEs for more details.
+See the following READMEs for more details:
+* [Frontend](frontend\README.md)
+* [Backend](backend\README.md)
+* [E2E Testing](e2e\README.md)
+* [Deployment](infra\README.md)
 
 ## Deployment (M7)
 

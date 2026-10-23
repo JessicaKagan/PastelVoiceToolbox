@@ -74,3 +74,4 @@ jobs:
                 (.services[]?.image.tag, .workers[]?.image.tag) |= $tag
               ' > /tmp/app-spec.json
           doctl apps update "${{ secrets.DO_APP_ID }}" --spec /tmp/app-spec.json
+

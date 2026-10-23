@@ -1,4 +1,4 @@
-# Voice Toolbox — Backend (Analysis Core)
+# Pastel Voice Toolbox — Backend (Analysis Core)
 
 The **measurement layer** of Voice Toolbox: a goal-agnostic acoustic feature
 extraction pipeline built on [Parselmouth](https://parselmouth.readthedocs.io/)

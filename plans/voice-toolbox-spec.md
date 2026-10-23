@@ -1,4 +1,4 @@
-# Voice Toolbox — Product & Technical Specification
+# Pastel Voice Toolbox — Product & Technical Specification
 
 **Status:** Draft v0.1
 **Date:** 2026-09-16
