@@ -6,10 +6,17 @@ It exercises the exact contract the frontend depends on:
     register -> /users/me -> consent -> stimuli -> goal -> session -> upload
     (WAV) -> ratings -> analyze -> status poll
 
-Prerequisites: the backend (port 8000) and the Vite dev server (port 5173)
+Prerequisites: 
+
+To run the suite locally, the backend (port 8000) and the Vite dev server (port 5173)
 must both be running. Run from the repo root:
 
     python e2e/e2e_check.py
+
+To test against a production backend, set the PASTEL_E2E_BASE_URL property to point
+where you need it, skip running a local backend, and use the following command (in bash):
+    
+PASTEL_E2E_BASE_URL="https://<appname>.ondigitalocean.app/api" python e2e/e2e_check.py
 
 The synthetic WAV includes leading/trailing silence so the SNR quality check
 has a measurable noise floor (a bare pure tone is correctly rejected).
@@ -20,6 +27,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import struct
 import time
 import urllib.error
@@ -27,7 +35,7 @@ import urllib.request
 import wave
 from typing import Any
 
-BASE = "http://localhost:5173/api"
+BASE = os.environ.get("PASTEL_E2E_BASE_URL", "http://localhost:5173/api")
 
 
 def request(
