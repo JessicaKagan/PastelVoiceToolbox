@@ -1,4 +1,4 @@
-# M7 Deployment Runbook — First Production Launch
+# Pastel Voice Toolbox - Deployment Runbook (Production Launch)
 
 A step-by-step guide for deploying Pastel to production. This document
 assumes you're familiar with git repo and Github management, and should teach
