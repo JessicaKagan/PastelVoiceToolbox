@@ -39,6 +39,34 @@ databases:
     production: true
     cluster_name: pastel-valkey
 
+# App-level environment variables: injected into EVERY component. The D-3
+# secrets (Spaces/S3 credentials, JWT_SECRET, ENCRYPTION_KEY) are shared by the
+# api and worker, so they're defined once here instead of duplicated per
+# component. Values come from DO App Platform secrets (${secret.*}) created at
+# first provisioning (runbook Phase D-3).
+envs:
+  - key: VOICE_TOOLBOX_S3_ENDPOINT_URL
+    scope: RUN_TIME
+    value: ${secret.S3_ENDPOINT_URL}
+  - key: VOICE_TOOLBOX_S3_REGION
+    scope: RUN_TIME
+    value: ${secret.S3_REGION}
+  - key: VOICE_TOOLBOX_S3_BUCKET
+    scope: RUN_TIME
+    value: ${secret.S3_BUCKET}
+  - key: VOICE_TOOLBOX_S3_ACCESS_KEY
+    scope: RUN_TIME
+    value: ${secret.S3_ACCESS_KEY}
+  - key: VOICE_TOOLBOX_S3_SECRET_KEY
+    scope: RUN_TIME
+    value: ${secret.S3_SECRET_KEY}
+  - key: VOICE_TOOLBOX_JWT_SECRET
+    scope: RUN_TIME
+    value: ${secret.JWT_SECRET}
+  - key: VOICE_TOOLBOX_ENCRYPTION_KEY
+    scope: RUN_TIME
+    value: ${secret.ENCRYPTION_KEY}
+
 # App Platform auto-creates a "/" ingress rule for EVERY service that declares
 # an http_port (that was the source of the "path prefix / already in use"
 # errors). Declaring ingress explicitly does NOT disable that, so every HTTP
@@ -109,27 +137,6 @@ services:
         value: ${pastel-valkey.REDIS_URL}
       - key: VOICE_TOOLBOX_STORAGE_BACKEND
         value: s3
-      - key: VOICE_TOOLBOX_S3_ENDPOINT_URL
-        scope: RUN_TIME
-        value: ${secret.S3_ENDPOINT_URL}
-      - key: VOICE_TOOLBOX_S3_REGION
-        scope: RUN_TIME
-        value: ${secret.S3_REGION}
-      - key: VOICE_TOOLBOX_S3_BUCKET
-        scope: RUN_TIME
-        value: ${secret.S3_BUCKET}
-      - key: VOICE_TOOLBOX_S3_ACCESS_KEY
-        scope: RUN_TIME
-        value: ${secret.S3_ACCESS_KEY}
-      - key: VOICE_TOOLBOX_S3_SECRET_KEY
-        scope: RUN_TIME
-        value: ${secret.S3_SECRET_KEY}
-      - key: VOICE_TOOLBOX_JWT_SECRET
-        scope: RUN_TIME
-        value: ${secret.JWT_SECRET}
-      - key: VOICE_TOOLBOX_ENCRYPTION_KEY
-        scope: RUN_TIME
-        value: ${secret.ENCRYPTION_KEY}
       - key: VOICE_TOOLBOX_COOKIE_SECURE
         value: "true"
       - key: VOICE_TOOLBOX_ALLOWED_ORIGINS
@@ -170,24 +177,6 @@ workers:
         value: ${pastel-valkey.REDIS_URL}
       - key: VOICE_TOOLBOX_STORAGE_BACKEND
         value: s3
-      - key: VOICE_TOOLBOX_S3_ENDPOINT_URL
-        scope: RUN_TIME
-        value: ${secret.S3_ENDPOINT_URL}
-      - key: VOICE_TOOLBOX_S3_REGION
-        scope: RUN_TIME
-        value: ${secret.S3_REGION}
-      - key: VOICE_TOOLBOX_S3_BUCKET
-        scope: RUN_TIME
-        value: ${secret.S3_BUCKET}
-      - key: VOICE_TOOLBOX_S3_ACCESS_KEY
-        scope: RUN_TIME
-        value: ${secret.S3_ACCESS_KEY}
-      - key: VOICE_TOOLBOX_S3_SECRET_KEY
-        scope: RUN_TIME
-        value: ${secret.S3_SECRET_KEY}
-      - key: VOICE_TOOLBOX_ENCRYPTION_KEY
-        scope: RUN_TIME
-        value: ${secret.ENCRYPTION_KEY}
 
 # Secrets the owner must create before the first deploy (see deploy README):
 #   S3_ENDPOINT_URL, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY,
