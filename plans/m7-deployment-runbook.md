@@ -1,11 +1,12 @@
-# M7 Deployment Runbook — First Production Launch (Owner)
+# M7 Deployment Runbook — First Production Launch
 
-A step-by-step guide for the owner, written for someone who has deployed a
-static site before but not a multi-service app. Everything Pastel needs on
-DigitalOcean (DO) is described here: the **App Platform** app (three
-containers: web/nginx, api/FastAPI, worker/RQ), a **managed Postgres** database,
-a **managed Valkey** (Redis-compatible) database, and a **Spaces bucket** for
-audio. The code side is done — this is the point-and-click + git-tag part.
+A step-by-step guide for deploying Pastel to production, written for someone
+who has deployed a static site before but not a multi-service app. Everything
+Pastel needs on DigitalOcean (DO) is described here: the **App Platform** app
+(three containers: web/nginx, api/FastAPI, worker/RQ), a **managed Postgres**
+database, a **managed Valkey** (Redis-compatible) database, and a **Spaces
+bucket** for audio. The code side is done — this is the point-and-click +
+git-tag part.
 
 > **Mental model (30 seconds):** GitHub Actions = the factory. Every push to
 > `main` runs tests (CI). When you create a git tag like `v0.1.0`, the
@@ -22,7 +23,7 @@ audio. The code side is done — this is the point-and-click + git-tag part.
   keep it empty — don't add a README, that causes a push conflict).
 - A **DigitalOcean account** (sign up, add a payment method).
 - **Local git** working (you already have this — the project is a git repo).
-- About a hour, and the ability to follow copy-paste steps.
+- About an hour, and the ability to follow copy-paste steps.
 
 Costs: App Platform charges per component, and the managed DB/Valkey have their
 own small monthly prices. For a tiny alpha the total is roughly a handful of
@@ -58,8 +59,8 @@ dollars a month; see DO's pricing pages for current figures.
    (hyphens are fine), e.g., `pastel` for a short name like
    `pastel-registry`. Note the exact name — you'll need it as the GitHub
    secret `DO_REGISTRY`. (Default region settings are fine.)
-3. Correct, the registry is empty right now. The Release workflow will push
-   images into it.
+3. The registry is empty right now — the Release workflow will push images
+   into it.
 
 ---
 
@@ -92,7 +93,7 @@ For the one-time creation you'll fill it with a placeholder tag; **do NOT edit
 must keep the `${TAG}` placeholder or every release would deploy the same
 stuck tag). The image components use `registry_type: DOCR` with an **empty
 `registry`** field — App Platform resolves the account's linked container
-registry automatically, so `DOCR_REGISTRY` (Phase B) is only needed later as
+registry automatically, so `DO_REGISTRY` (Phase B) is only needed later as
 the GitHub secret that the release workflow uses to build/push images:
 
 ```bash
@@ -155,8 +156,8 @@ the DO console (they take a few minutes to become ready):
 > diverge — keep the repo spec aligned with what you actually provisioned).
 >
 > **App Platform attaches these clusters** to the app and injects
-> `${db.DATABASE_URL}` / `${redis.URI}` automatically — you do NOT put the
-> connection string in the spec by hand.
+> `${pastel-pg.DATABASE_URL}` / `${pastel-valkey.REDIS_URL}` automatically —
+> you do NOT put the connection string in the spec by hand.
 
 ### D-2. Create the app from the spec (doctl)
 
@@ -172,7 +173,7 @@ doctl apps create --spec /tmp/pastel-app-spec.yml
 1. On success, doctl prints the new app's ID/name and the app appears in the
    console (**Apps**).
 2. In the console, confirm: 3 components (web, api, worker), 2 databases
-   (PG + Redis), region NYC, and the routing (ingress): `/api` → api,
+   (PG + Valkey), region NYC, and the routing (ingress): `/api` → api,
    everything else → web.
 3. Don't worry that components show "not deployed" — there are no images yet.
 
@@ -190,8 +191,9 @@ doctl apps create --spec /tmp/pastel-app-spec.yml
 > rejects it with `cannot create and delete a database in a single spec
 > change`. And **do NOT submit a spec that OMITS the `databases` block
 > either** — App Platform treats the omission as "detach all databases",
-> which breaks every `${db.*}` / `${redis.*}` bindable (they resolve to
-> empty). The Release workflow sidesteps both by fetching DO's own current
+> which breaks every `${pastel-pg.*}` / `${pastel-valkey.*}` bindable (they
+> resolve to empty). The Release workflow sidesteps both by fetching DO's own
+> current
 > spec and only changing image tags. For manual env-var fixes (like the
 > bindable-name correction in this ticket), edit them in the console (App →
 > component → Settings → Environment Variables) rather than re-submitting the
@@ -218,6 +220,12 @@ doctl apps create --spec /tmp/pastel-app-spec.yml
 
 ### D-3. Create the DO secrets
 
+The app-spec ([`infra/app-spec.yml`](../infra/app-spec.yml)) defines these as
+**app-level** environment variables (the top-level `envs:` block) that
+reference `${secret.*}` — so DO injects them into **every** component (api and
+worker) at runtime. You only create the secret *values* here; the wiring lives
+in the spec.
+
 Inside the app you just made: **Settings → Secrets → Create Secret** (or the
 **Environment Variables → as encrypted secrets** if that's what the console
 offers). Create exactly these seven:
@@ -239,9 +247,9 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET
 python -c "import secrets; print(secrets.token_urlsafe(48))"   # ENCRYPTION_KEY (different)
 ```
 
-> The app-spec marks these as `scope: RUN_TIME` secrets — DO injects them as
-> env vars to the running containers without putting them in the repo or the
-> app spec itself.
+> The app-spec marks these as `scope: RUN_TIME` app-level env vars — DO
+> injects them into every running container without putting them in the repo
+> or the app spec itself.
 
 ---
 
@@ -252,8 +260,15 @@ registry name and app id.
 
 1. Console → **API** (left sidebar) → **Tokens/Keys** → **Personal Access
    Tokens** → **Generate New Token**.
-   - Scope: at minimum **`write`** for **Apps**, ****Container Registry**, and
-     **Spaces** (the release flow logs into the registry and updates the app).
+   - Select exactly these scopes (the release flow logs into the registry,
+     updates the app, and reads the app id):
+     - **actions** (1): `read`
+     - **app** (5): `create`, `read`, `update`, `delete`, `access_console`
+     - **database** (5): `create`, `read`, `view_credentials`, `update`, `delete`
+     - **regions** (1): `read`
+     - **registry** (4): `create`, `read`, `update`, `delete`
+     - **sizes** (1): `read`
+     - **spaces** (2): `read`, `update`
    - Copy the token now (shown once).
 2. GitHub → your repo → **Settings → Secrets and variables → Actions →
    New repository secret**, create three:
@@ -362,15 +377,15 @@ the app becomes live.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Release workflow fails at "Log in to DO Container Registry" | `DO_PAT` missing or wrong scope | Regenerate the PAT with Apps+Registry+Spaces write; update the GitHub secret |
+| Release workflow fails at "Log in to DO Container Registry" | `DO_PAT` missing or wrong scope | Regenerate the PAT with the Phase E scopes; update the GitHub secret |
 | Release fails "tag does not match app version" | `v0.2.0` vs `pyproject.toml` 0.1.0 | Bump `backend/pyproject.toml` to match the tag (or retag) |
 | `doctl apps create/update` → `rule matching path prefix "/" already in use by rule with component: "web"` | Two services each declare an `http_port`, so App Platform auto-creates a `/` route per service | The spec declares an explicit `ingress` block that pins `/api` → api and `/` → web; re-render and retry |
-| `doctl apps create/update` → image/registry error | The tag or registry doesn't exist yet (first create) or the placeholder wasn't rendered | Render the spec with `envsubst` (D-1) so `${DOCR_REGISTRY}`/`${TAG}` are real values; images arrive at first release |
-| api never becomes healthy | Migration failed or env wrong | Check app → component → **Logs**; the entrypoint prints migration errors before starting. Verify `VOICE_TOOLBOX_DATABASE_URL` resolved (`${db.DATABASE_URL}` requires the DB component) |
+| `doctl apps create/update` → image/registry error | The tag or registry doesn't exist yet (first create) or the placeholder wasn't rendered | Render the spec with `envsubst` (D-1) so `${TAG}` is a real value; images arrive at first release |
+| api never becomes healthy | Migration failed or env wrong | Check app → component → **Logs**; the entrypoint prints migration errors before starting. Verify `VOICE_TOOLBOX_DATABASE_URL` resolved (`${pastel-pg.DATABASE_URL}` requires the DB component) |
 | `/api/health` 404 | wrong env injection / old image | Confirm the api component envs and that a release actually deployed (deployments tab) |
 | Upload fails (500) | Spaces creds wrong | The api/worker logs show the boto3 error; double-check `S3_*` secrets match the Spaces keys and that the bucket region matches `S3_REGION` |
 | cookie/auth broken after login | `allowed_origins`/secure-cookie mismatch | It defaults to `https://${APP_HOSTNAME}` — if you're testing on the default domain this is already correct |
-| worker not analyzing, or **deploy fails with "container exited with a non-zero exit code" (worker only, api/web healthy)** | (a) The worker image predates the migration gate, so its entrypoint ran `alembic upgrade head` and died on a Postgres connection error before RQ started; or (b) `VOICE_TOOLBOX_REDIS_URL` didn't resolve to the Valkey cluster | (a) Rebuild + re-push the backend image (the entrypoint now skips migrations unless `VOICE_TOOLBOX_RUN_MIGRATIONS=true`, which only the api sets) and redeploy. (b) The worker MUST reach Valkey at startup (RQ handshake) and exits non-zero on failure — unlike the api, which falls back to in-process when Redis is down (so api/web stay healthy while the worker crashes). Check: (1) app → **Environment Variables** show a real connection string, not `${redis.URI}` (the correct bindable is `${redis.REDIS_URL}`); (2) the cluster is actually **attached** (console → Databases → your cluster → Apps tab, or `doctl apps get <app-id>`). Also try `doctl apps list-deployments <app-id>` then `doctl apps logs <app-id> worker --deployment <id> --type run` if current-deployment logs return nothing |
+| worker not analyzing, or **deploy fails with "container exited with a non-zero exit code" (worker only, api/web healthy)** | (a) The worker image predates the migration gate, so its entrypoint ran `alembic upgrade head` and died on a Postgres connection error before RQ started; or (b) `VOICE_TOOLBOX_REDIS_URL` didn't resolve to the Valkey cluster | (a) Rebuild + re-push the backend image (the entrypoint now skips migrations unless `VOICE_TOOLBOX_RUN_MIGRATIONS=true`, which only the api sets) and redeploy. (b) The worker MUST reach Valkey at startup (RQ handshake) and exits non-zero on failure — unlike the api, which falls back to in-process when Redis is down (so api/web stay healthy while the worker crashes). Check: (1) app → **Environment Variables** show a real connection string, not `${pastel-valkey.REDIS_URL}`; (2) the cluster is actually **attached** (console → Databases → your cluster → Apps tab, or `doctl apps get <app-id>`). Also try `doctl apps list-deployments <app-id>` then `doctl apps logs <app-id> worker --deployment <id> --type run` if current-deployment logs return nothing |
 | worker logs show `Error 111 connecting to localhost:6379` | `VOICE_TOOLBOX_REDIS_URL` is missing, empty, or using the wrong bindable on the worker, so it falls back to the config default (`redis://localhost:6379/0`) | The value must use the database **component** name — for this app `${pastel-valkey.REDIS_URL}` (check `doctl apps get <app-id> -o json` → `spec.databases[].name`; a console re-attach can rename the components). Add/fix it in the console: **Components → worker → Environment Variables** → `VOICE_TOOLBOX_REDIS_URL` = `${pastel-valkey.REDIS_URL}`, save (triggers redeploy). Do the same on the api component (and set `VOICE_TOOLBOX_DATABASE_URL` = `${pastel-pg.DATABASE_URL}`). If the databases were detached (bindables resolve to empty), re-attach them first: **Databases** → cluster → **Apps** tab → attach to the app. Verify with the app's **Console** tab: `echo $VOICE_TOOLBOX_REDIS_URL` |
 | worker/api fail with `error finding executable "python"/"uvicorn" in PATH` | The pushed image is the WRONG one (e.g. the nginx/Alpine frontend image tagged as `pastel-api`) — it has no Python at all | Verify the image: `docker run --rm <image> sh -c "which python uvicorn"` (should print `/usr/local/bin/...`; an Alpine image with no Python means the tag was built from the wrong Dockerfile/context). Rebuild with the correct command: `docker build -t registry.digitalocean.com/<registry>/pastel-api:<tag> -f backend/Dockerfile backend/`, push, then force a fresh pull with `doctl apps create-deployment <app-id>` (spec changes alone reuse the cached image) |
 | api healthy but schema missing / migrations never ran | The `run_command` overrides the Dockerfile ENTRYPOINT, so `alembic upgrade head` never runs | The run command must invoke the entrypoint explicitly: api = `docker-entrypoint.sh uvicorn voice_toolbox.api.app:app --host 0.0.0.0 --port 8000`, worker = `docker-entrypoint.sh /usr/local/bin/python3 -m voice_toolbox.workers.rq_worker` (see infra/app-spec.yml) |
@@ -378,7 +393,7 @@ the app becomes live.
 
 ---
 
-## What this runbook does NOT cover (deliberately)
+## What this runbook does NOT cover
 
 - A custom domain (`allowed_origins`, the M6 `og:image` URL, and the app
   spec's routing would need updates). Default DO domain is fine for alpha.
