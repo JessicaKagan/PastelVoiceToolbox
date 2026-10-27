@@ -16,6 +16,15 @@ Pastel is still in *alpha*. The `plans` directory contains a broad outline of ho
 
 See the [spec](plans/voice-toolbox-spec.md) §13 for the milestone plan.
 
+## Backlog & planning
+
+Backlog and planning are tracked in **GitHub Issues + Projects**
+([project 3](https://github.com/users/JessicaKagan/projects/3)): every deferred
+item is an issue with an `area:*` label, Priority (P0–P3) and Size (1/2–20)
+fields, and a board Status. The former [`plans/backlog.md`](plans/backlog.md)
+is archived (no longer updated); per-milestone specs in `plans/` remain the
+source of truth for implementation.
+
 ## Architecture at a glance
 
 As of 10/20/2026, Pastel is a web app deployed to **DigitalOcean App Platform** (and runnable locally for development), with the following layers:

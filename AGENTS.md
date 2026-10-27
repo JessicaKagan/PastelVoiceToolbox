@@ -64,6 +64,20 @@ python e2e/e2e_check.py
   `plans/m5-privacy-hardening.md`) and are the source of truth — read the
   relevant spec section before coding, and update the spec if requirements are
   missing or ambiguous.
+- **Tracking is issue-based (GitHub).** Backlog and planning live in GitHub
+  Issues + Projects ([project 3](https://github.com/users/JessicaKagan/projects/3)):
+  every deferred item is an issue with an `area:*` label, Priority (P0–P3) and
+  Size (1/2–20) fields, and a board Status (Backlog → Ready → In progress →
+  In review → Done → Released). Milestones are NOT tracked as GitHub milestones —
+  review the board when speccing a milestone. `plans/backlog.md` is **archived**
+  (superseded by GitHub on 2026-10-27) and no longer updated; `plans/*.md`
+  remain the specs of record.
+- **Specs link to issues and issues to specs.** Issue bodies carry a "Spec
+  reference" blob link to the source `plans/*.md` section. When an issue is
+  accepted for development, **the tech spec is the first deliverable of the
+  ticket's work** — one file per ticket (`plans/issue-<N>-<slug>.md`) with an
+  `Issue: #N` header — and ships in the same PR as the implementing code. Full
+  conventions: [`plans/pm-guidelines.md`](plans/pm-guidelines.md).
 - **Layout:** `backend/` (FastAPI + SQLAlchemy), `frontend/` (React 19 + Vite +
   TanStack Query), `e2e/` (smoke check script), `plans/` (specs), `infra/`
   (docker-compose). Route guards live in `frontend/src/auth/guards.tsx`; the
