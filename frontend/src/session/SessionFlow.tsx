@@ -170,6 +170,15 @@ export function SessionFlow() {
         }
     };
 
+    const handleReRecord = async () => {
+        if (pendingRecording) {
+            URL.revokeObjectURL(pendingRecording.url);
+            setPendingRecording(null);
+        }
+
+        setTrialPhase('idle'); // The user chose to discard the take; start over.
+    }
+
     const handleUploadFromReview = async () => {
         const aStimulus = stimuliQuery.data?.find(
             (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
@@ -302,15 +311,36 @@ export function SessionFlow() {
                             <Button
                                 onClick={handleStopRecording}
                                 variant="destructive"
-                                disabled={isUploading}
                             >
                                 Stop recording
                             </Button>
                         ) : trialPhase === 'review' ? (
                             // TODO: This is where the recording review lives during initial development (until it's extracted into a component).
-                            <p>TODO: Get the RecordingReviewComponent ready</p>
-                            // await handleUploadFromReview(aStimulus, wavBlob);
-                        ) : ( // trialPhase === 'idle'
+                            <div>
+                                {/* TODO: Determine what text to show to the user. */}
+                                <p>Check your recording</p>
+                                {flowError && (
+                                    <p role="alert" aria-live="polite" className="text-sm text-destructive">
+                                        {flowError}
+                                    </p>
+                                )}
+                                <audio controls src={pendingRecording?.url} />
+                                <Button 
+                                    onClick={handleReRecord}
+                                    disabled={isUploading}
+                                    variant="outline"
+                                >
+                                    Re-record
+                                </Button>
+                                <Button 
+                                    onClick={handleUploadFromReview}
+                                    disabled={isUploading}
+                                    className='border-primary bg-primary'
+                                >
+                                    Use this recording
+                                </Button>
+                            </div>                            
+                        ) : ( // The default state (trialPhase === 'idle')
                             <Button onClick={handleStartRecording}>
                                 Start recording
                             </Button>
