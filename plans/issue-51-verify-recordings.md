@@ -28,16 +28,17 @@ In the session flow, a trial recording is currently uploaded the moment the user
 
 ## 3. Approach
 
-**State:** add a per-trial phase to [`SessionFlow`](frontend/src/session/SessionFlow.tsx): `trialPhase: 'idle' | 'recording' | 'review'`, plus `pendingRecording: { blob: Blob; url: string } | null` (the WAV + its object URL).
+**State:** rename the existing top-level `phase` state to `sessionPhase` (`'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done'` in [`SessionFlow`](frontend/src/session/SessionFlow.tsx)) so it can't be confused with the new per-trial sub-state. Add `trialPhase: 'idle' | 'recording' | 'review'`, which transitions **only** while `sessionPhase === 'trials'` — the rename is mechanical and touches no tests (tests drive the UI, not the state variable). Also add `pendingRecording: { blob: Blob; url: string } | null` (the WAV + its object URL).
 
 **Stop flow** (split out of today's `handleStopRecording`):
 1. `recorder.stop()` → run the existing checks unchanged (`MIN_DURATION_SECONDS` 1.5 s, `MIN_RMS` 0.01 — "client-side basics only, M3 §9").
 2. **Fail** → `flowError` + `trialPhase: 'idle'`, same `trialIndex` (today's behavior, no review UI — auto-rerecord prompt preserved).
 3. **Pass** → `encodeWav(result.samples, result.sampleRate)` → `URL.createObjectURL(wavBlob)` → store in `pendingRecording`, `trialPhase: 'review'`.
 
-**New component** [`frontend/src/session/RecordingReview.tsx`](frontend/src/session/RecordingReview.tsx) (extracted, SelfRating-style — keeps `SessionFlow`'s render lean; single-use, stays in `/session/`):
-- Props: `objectUrl: string`, `trialLabel: string` (e.g. "Trial 2 of 3"), `isUploading: boolean`, `flowError: string | null`, `onReRecord: () => void`, `onUse: () => void`.
-- Renders a Card: title "Check your recording", `<audio controls src={objectUrl} />`, the error line (upload failures surface here), and two buttons — **Re-record** (outline) and **Use this recording** (primary, disabled while `isUploading`).
+**New component** [`frontend/src/session/RecordingReview.tsx`](frontend/src/session/RecordingReview.tsx) — **content-only**, swapped into the trials card's `CardContent` in place of the record-button block while `trialPhase === 'review'`. It is *not* a full card and not a new session phase: `SelfRating` renders its own Card because it *is* the `'rating'` session phase; the review is an alternate state *inside* the `'trials'` card, so the existing `CardHeader` ("Sustain /a/", "Trial N of 3") keeps rendering — which is also why no `trialLabel` prop is needed.
+- Props: `objectUrl: string`, `isUploading: boolean`, `flowError: string | null`, `onReRecord: () => void`, `onUse: () => void`.
+- Renders: `<audio controls src={objectUrl} />`, the error line (upload failures surface here), and two buttons — **Re-record** (outline) and **Use this recording** (primary, disabled while `isUploading`).
+- **Callback props are the established pattern:** `SessionFlow` owns all state and passes callbacks down, exactly as `SelfRating` receives `onSubmit`/`isSubmitting`. The component stays fully presentational — no state, no API calls.
 - Copy frames verification, not scoring ("Make sure your recording captured what you intended" style) — see §8.
 
 **Actions:**
@@ -46,14 +47,14 @@ In the session flow, a trial recording is currently uploaded the moment the user
 
 **URL lifecycle:** `SessionFlow` owns it — revoke on re-record, on successful use, and in the unmount cleanup effect.
 
-**Why extracted vs inline:** the review state has its own render branch, buttons, and audio element; extraction mirrors the existing `SelfRating` pattern and keeps `SessionFlow`'s phase renders one concern each.
+**Why extracted vs inline (and content-only):** the review state is a distinct render branch (audio element + two actions); extracting it keeps `SessionFlow`'s `trials` render one concern each. Making it a `CardContent` swap rather than a full Card keeps the trials card header in view during review — the user needs "Trial N of 3" context — and keeps the change to `SessionFlow` small.
 
 ## 4. Changes by area
 
 ### 4.1 Frontend
 
-- [`frontend/src/session/SessionFlow.tsx`](frontend/src/session/SessionFlow.tsx): `trialPhase` + `pendingRecording` state; split stop/check from upload; `handleReRecord`/`handleUploadFromReview`; render `RecordingReview` when `trialPhase === 'review'`; revoke URL in unmount cleanup.
-- [`frontend/src/session/RecordingReview.tsx`](frontend/src/session/RecordingReview.tsx) (new): presentational component, props above.
+- [`frontend/src/session/SessionFlow.tsx`](frontend/src/session/SessionFlow.tsx): rename `phase` → `sessionPhase`; add `trialPhase` + `pendingRecording`; split stop/check from upload; pass `handleReRecord`/`handleUploadFromReview` as callback props; swap `RecordingReview` into the trials `CardContent` when `trialPhase === 'review'`; revoke URL in unmount cleanup.
+- [`frontend/src/session/RecordingReview.tsx`](frontend/src/session/RecordingReview.tsx) (new): content-only presentational component, props above.
 - [`frontend/src/session/SessionFlow.test.tsx`](frontend/src/session/SessionFlow.test.tsx): update the happy-path test (stop no longer uploads directly) + new tests (§6).
 
 ### 4.2 Backend / data
@@ -70,7 +71,7 @@ Every "known test" promised in the issue body appears below.
 
 | Area | Approach |
 |---|---|
-| Happy path | stop → review step shown with audio element → "Use this recording" → `uploadRecording` called once → advance. **Update the existing 3-trial test**, which currently expects the upload immediately after stop |
+| Happy path | stop → review step appears **inside the trials card** (header still reads "Trial N of 3") with the audio element → "Use this recording" → `uploadRecording` called once → advance. **Update the existing 3-trial test**, which currently expects the upload immediately after stop |
 | Re-record doesn't consume a trial | stop → Re-record (twice) → still "Trial 1 of 3"; on Use, upload called exactly once for the used take |
 | Discard previous take | after Re-record, the upload receives only the new take's blob; `revokeObjectURL` called for the discarded URL |
 | Listen-back independent of opt-in | session created with `rawAudioOptIn: false` → review step still offers playback; `createSession` still called with the toggle value |
