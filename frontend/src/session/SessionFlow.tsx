@@ -15,6 +15,8 @@
 //   trials lets the user choose whether to keep a copy of the recordings
 //   (default off). The choice is sent as `raw_audio_opt_in` at session
 //   creation.
+// - When we add new stimuli to Pastel (see issues #21 and #44 for related work),
+//   we'll need to replace the hardcoded aStimulus checks and trial instructions in this component.
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -168,8 +170,12 @@ export function SessionFlow() {
         }
     };
 
-    const handleUploadFromReview = async (aStimulus: Stimulus) => {
-        if (sessionId === null || pendingRecording === null) return;
+    const handleUploadFromReview = async () => {
+        const aStimulus = stimuliQuery.data?.find(
+            (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
+        );
+        if (sessionId === null || pendingRecording === null || aStimulus === undefined) return;
+
         setIsUploading(true);
         try {
             await uploadRecording(sessionId, aStimulus.id, pendingRecording.blob);
