@@ -54,7 +54,6 @@ export function SessionFlow() {
     const [trialIndex, setTrialIndex] = useState(0);
 
     const [isStartingSession, setIsStartingSession] = useState(false);
-    const [isRecording, setIsRecording] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isRatingSubmitting, setIsRatingSubmitting] = useState(false);
 
@@ -116,7 +115,6 @@ export function SessionFlow() {
         setFlowError(null);
         setTrialPhase('recording');
         recorderRef.current = startRecording(stream);
-        setIsRecording(true);
     };
 
     const handleStopRecording = async () => {
@@ -124,18 +122,20 @@ export function SessionFlow() {
         if (recorder === null) return;
         const result = recorder.stop();
         recorderRef.current = null;
-        setIsRecording(false);
 
         // Client-side basics only (M3 §9); the server is authoritative.
+        // For I51 (§3) - if the client-side check fails, discard the take and set the trialPhase back to idle. 
         if (result.durationSeconds < MIN_DURATION_SECONDS) {
             setFlowError(
                 `Recording was too short (${result.durationSeconds.toFixed(1)} s). ` +
                     `Please sustain the vowel for at least ${MIN_DURATION_SECONDS} s.`,
             );
+            setTrialPhase('idle');
             return;
         }
         if (rms(result.samples) < MIN_RMS) {
             setFlowError('The recording was too quiet. Please speak up and try again.');
+            setTrialPhase('idle');
             return;
         }
 
@@ -147,21 +147,7 @@ export function SessionFlow() {
         const wavBlob = encodeWav(result.samples, result.sampleRate);
         const wavURL = URL.createObjectURL(wavBlob);
         setPendingRecording({blob: wavBlob, url: wavURL});
-        setIsUploading(true);
-        try {
-            await uploadRecording(sessionId, aStimulus.id, wavBlob);
-            if (trialIndex + 1 >= TRIAL_COUNT) {
-                setSessionPhase('rating');
-            } else {
-                setTrialIndex((index) => index + 1);
-            }
-        } catch (err) {
-            setFlowError(
-                err instanceof ApiError ? err.message : 'Upload failed. Please try again.',
-            );
-        } finally {
-            setIsUploading(false);
-        }
+        setTrialPhase('review');
     };
 
     const handleRatingSubmit = async (rating: number) => {
@@ -181,6 +167,27 @@ export function SessionFlow() {
             setIsRatingSubmitting(false);
         }
     };
+
+    const handleUploadFromReview = async (aStimulus: Stimulus) => {
+        if (sessionId === null || pendingRecording === null) return;
+        setIsUploading(true);
+        try {
+            await uploadRecording(sessionId, aStimulus.id, pendingRecording.blob);
+            if (trialIndex + 1 >= TRIAL_COUNT) {
+                setSessionPhase('rating');
+            } else {
+                setTrialPhase('idle');
+                setTrialIndex((index) => index + 1);
+            }
+        } catch (err) {
+            // For I51 (§3) - Only set trialPhase back to idle if the trial succeeded. Server-side errors shouldn't discard trial audio.
+            setFlowError(
+                err instanceof ApiError ? err.message : 'Upload failed. Please try again.'
+            );
+        } finally {
+            setIsUploading(false);
+        }
+    }
 
     if (sessionPhase === 'mic') {
         return (
@@ -273,6 +280,7 @@ export function SessionFlow() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
+                        {/* FUTURE: When we add more stimuli, the instructions will need to be un-hardcoded. */}
                         <p className="text-sm text-muted-foreground">
                             Take a breath, then sustain a steady /a/ for a few seconds.
                         </p>
@@ -281,7 +289,10 @@ export function SessionFlow() {
                                 {flowError}
                             </p>
                         )}
-                        {isRecording ? (
+                        {/* TODO: Should this be hooked up to use trialPhase? 
+                        Make sure we can distinguish the purpose of the 'recording' trialPhase
+                        from the the purpose of the separate isRecording and isUploading states. I think error tracking is the key? */}
+                        {trialPhase === 'recording' ? (
                             <Button
                                 onClick={handleStopRecording}
                                 variant="destructive"
@@ -289,9 +300,13 @@ export function SessionFlow() {
                             >
                                 Stop recording
                             </Button>
-                        ) : (
-                            <Button onClick={handleStartRecording} disabled={isUploading}>
-                                {isUploading ? 'Uploading…' : 'Start recording'}
+                        ) : trialPhase === 'review' ? (
+                            // TODO: This is where the recording review lives during initial development (until it's extracted into a component).
+                            <p>TODO: Get the RecordingReviewComponent ready</p>
+                            // await handleUploadFromReview(aStimulus, wavBlob);
+                        ) : ( // trialPhase === 'idle'
+                            <Button onClick={handleStartRecording}>
+                                Start recording
                             </Button>
                         )}
                     </CardContent>

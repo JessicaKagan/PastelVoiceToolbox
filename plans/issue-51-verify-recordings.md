@@ -28,12 +28,14 @@ In the session flow, a trial recording is currently uploaded the moment the user
 
 ## 3. Approach
 
-**State:** rename the existing top-level `phase` state to `sessionPhase` (`'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done'` in [`SessionFlow`](frontend/src/session/SessionFlow.tsx)) so it can't be confused with the new per-trial sub-state. Add `trialPhase: 'idle' | 'recording' | 'review'`, which transitions **only** while `sessionPhase === 'trials'` — the rename is mechanical and touches no tests (tests drive the UI, not the state variable). Also add `pendingRecording: { blob: Blob; url: string } | null` (the WAV + its object URL).
+**State:** rename the existing top-level `phase` state to `sessionPhase` (`'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done'` in [`SessionFlow`](frontend/src/session/SessionFlow.tsx)) so it can't be confused with the new per-trial sub-state. Add `trialPhase: 'idle' | 'recording' | 'review'`, which transitions **only** while `sessionPhase === 'trials'` — the rename is mechanical and touches no tests (tests drive the UI, not the state variable). Also add `pendingRecording: { blob: Blob; url: string } | null` (the WAV + its object URL). **The existing `isRecording` boolean is removed** — it's fully derivable (`trialPhase === 'recording'`), and keeping both would be dual state that can silently diverge. `isUploading` stays: it's orthogonal (a network op in flight, not a trial sub-state) and drives the Review button's label/disabled state.
 
 **Stop flow** (split out of today's `handleStopRecording`):
 1. `recorder.stop()` → run the existing checks unchanged (`MIN_DURATION_SECONDS` 1.5 s, `MIN_RMS` 0.01 — "client-side basics only, M3 §9").
 2. **Fail** → `flowError` + `trialPhase: 'idle'`, same `trialIndex` (today's behavior, no review UI — auto-rerecord prompt preserved).
 3. **Pass** → `encodeWav(result.samples, result.sampleRate)` → `URL.createObjectURL(wavBlob)` → store in `pendingRecording`, `trialPhase: 'review'`.
+
+**Error semantics:** `flowError` is a message channel, not a state transition — an error never *advances* the trial (the sub-state only moves because the user, or a validated take, moves it). Where an error lands depends on whether a take exists: a failed client-side check discards the take → `trialPhase: 'idle'` (auto-rerecord prompt); a failed upload keeps the take → **stay in `'review'`** (retry Upload or Re-record, audio not lost). There is no error path that silently drops the user into a sub-state they weren't already in.
 
 **New component** [`frontend/src/session/RecordingReview.tsx`](frontend/src/session/RecordingReview.tsx) — **content-only**, swapped into the trials card's `CardContent` in place of the record-button block while `trialPhase === 'review'`. It is *not* a full card and not a new session phase: `SelfRating` renders its own Card because it *is* the `'rating'` session phase; the review is an alternate state *inside* the `'trials'` card, so the existing `CardHeader` ("Sustain /a/", "Trial N of 3") keeps rendering — which is also why no `trialLabel` prop is needed.
 - Props: `objectUrl: string`, `isUploading: boolean`, `flowError: string | null`, `onReRecord: () => void`, `onUse: () => void`.
@@ -53,7 +55,7 @@ In the session flow, a trial recording is currently uploaded the moment the user
 
 ### 4.1 Frontend
 
-- [`frontend/src/session/SessionFlow.tsx`](frontend/src/session/SessionFlow.tsx): rename `phase` → `sessionPhase`; add `trialPhase` + `pendingRecording`; split stop/check from upload; pass `handleReRecord`/`handleUploadFromReview` as callback props; swap `RecordingReview` into the trials `CardContent` when `trialPhase === 'review'`; revoke URL in unmount cleanup.
+- [`frontend/src/session/SessionFlow.tsx`](frontend/src/session/SessionFlow.tsx): rename `phase` → `sessionPhase`; add `trialPhase` + `pendingRecording`; drop `isRecording` (derive `isRecording = trialPhase === 'recording'`); split stop/check from upload; pass `handleReRecord`/`handleUploadFromReview` as callback props; swap `RecordingReview` into the trials `CardContent` when `trialPhase === 'review'`; revoke URL in unmount cleanup.
 - [`frontend/src/session/RecordingReview.tsx`](frontend/src/session/RecordingReview.tsx) (new): content-only presentational component, props above.
 - [`frontend/src/session/SessionFlow.test.tsx`](frontend/src/session/SessionFlow.test.tsx): update the happy-path test (stop no longer uploads directly) + new tests (§6).
 
