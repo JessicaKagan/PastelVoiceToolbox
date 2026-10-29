@@ -1,39 +1,36 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Report a defect so it can be triaged and fixed
 title: ''
-labels: ''
+labels: bug
 assignees: ''
 type: Bug
 
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+## Context
+What were you doing when the bug happened, and in what environment (browser/version, deployment, account type if relevant)?
 
-**To Reproduce**
-Steps to reproduce the behavior:
+## Repro
+Steps to reproduce:
 1. Go to '...'
 2. Click on '....'
-3. Scroll down to '....'
-4. See error
+3. See error
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+## Expected vs actual
+**Expected:** A clear description of what you expected to happen.
+**Actual:** A clear description of what actually happened.
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+## Impact
+How bad is this? (e.g. data loss, wrong measurements, blocked workflow, cosmetic) — this feeds the Priority field.
 
-**Desktop (please complete the following information):**
- - OS: [e.g. iOS]
- - Browser [e.g. chrome, safari]
- - Version [e.g. 22]
+## Out of scope
+Related issues or behavior this ticket will NOT fix.
 
-**Smartphone (please complete the following information):**
- - Device: [e.g. iPhone6]
- - OS: [e.g. iOS8.1]
- - Browser [e.g. stock browser, safari]
- - Version [e.g. 22]
+---
+*Maintainer — fill at triage/acceptance:*
+## Spec reference
+[Link to the fix spec — `plans/issue-<N>-<slug>.md` — or `PR-only (trivial)` for a trivial fix]
 
-**Additional context**
-Add any other context about the problem here.
+## Triage notes
+[Known root cause, fix tier (T1 trivial / T2 standard / T3 complex — see pm-guidelines.md), Size, Priority]

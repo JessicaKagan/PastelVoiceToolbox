@@ -50,11 +50,25 @@ sub-issues / a parent issue) before work starts; the parent tracks the epic.
 - When an issue is accepted, the **tech spec is the first deliverable of the
   ticket's work** (before the bulk of implementation — tests follow the spec).
 - One spec file per ticket: `plans/issue-<N>-<slug>.md` (e.g.
-  `plans/issue-9-zone-goal-wizard.md`), with an `Issue: #N` header at the top
+  `plans/issue-51-verify-recordings.md`), with an `Issue: #N` header at the top
   linking back to the ticket.
 - The spec and the code that implements it are merged **in the same PR**; the
   PR description references the issue (`Closes #N`). The issue's "Spec
   reference" line is updated to point at the new spec.
+- **Start from the canonical template** [`plans/spec-template.md`](plans/spec-template.md),
+  which documents the per-section detail rules.
+- **Detail scales with decision surface, not ritual.** Write the smallest spec
+  that makes the change reviewable: Size 1/2–2 tickets get a ~20–40 line
+  "decision memo" (Summary, Scope, Approach + decisions, Test plan, DoD); Size
+  3–5 get the full template; Size 8+ specs also define the sub-task breakdown.
+- **Bugs get tiers instead of the full ritual.** T1 (trivial — self-explanatory
+  diff, ≈ ≤5 LOC, no UX/behavior/API change): **no spec file**; the PR body is
+  the spec (Root cause / Fix / Tests / Verification) and the issue's Spec
+  reference reads `PR-only (trivial)`. T2 (standard): the bugfix mini-shape in
+  the template appendix. T3 (Size ≥ 5, or UX/behavior/API change, or P0–P1):
+  the full template. The tier is set no later than when implementation starts;
+  if you find yourself writing a spec to *discover* the fix rather than record
+  it, you're over-spec'ing — fall down a tier.
 - Large tickets: the spec may define the sub-task breakdown (mirroring the
   sub-issues) and is written before the first sub-PR.
 
@@ -67,7 +81,8 @@ At each milestone boundary (or whenever the board gets crowded):
    comment explaining why.
 3. Re-check Size on anything that grew; split anything > 8.
 4. Re-prioritize: P3 → P2 only when it becomes real; P1 is "next batch".
-5. For each accepted item, note which spec section it will extend.
+5. For each accepted item, note which spec section it will extend; for bugs,
+   set the fix tier (T1 / T2 / T3 — see §"Spec lifecycle").
 
 ## Single-maintainer guardrails
 
