@@ -37,21 +37,30 @@ const MIN_DURATION_SECONDS = 1.5;
 // Below this RMS the recording is effectively silent.
 const MIN_RMS = 0.01;
 
+/** Each stage of the user's session workflow. */
 type SessionPhase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
+
+/** Substages of the trail phase of a session, as implemented in https://github.com/JessicaKagan/PastelVoiceToolbox/issues/51. */
 type TrialPhase = 'idle' | 'recording' | 'review';
+type PendingRecording = { blob: Blob; url: string };
 
 export function SessionFlow() {
     const [sessionPhase, setSessionPhase] = useState<SessionPhase>('mic');
     const [trialPhase, setTrialPhase] = useState<TrialPhase>('idle');
+
     const [micError, setMicError] = useState<string | null>(null);
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [sessionId, setSessionId] = useState<number | null>(null);
     const [trialIndex, setTrialIndex] = useState(0);
+
+    const [isStartingSession, setIsStartingSession] = useState(false);
     const [isRecording, setIsRecording] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isRatingSubmitting, setIsRatingSubmitting] = useState(false);
+
+    const [pendingRecording, setPendingRecording] = useState<PendingRecording | null>(null);
+
     const [keepRecordings, setKeepRecordings] = useState(false);
-    const [isStartingSession, setIsStartingSession] = useState(false);
     const [flowError, setFlowError] = useState<string | null>(null);
     const recorderRef = useRef<Recorder | null>(null);
 
@@ -136,6 +145,8 @@ export function SessionFlow() {
         if (sessionId === null || aStimulus === undefined) return;
 
         const wavBlob = encodeWav(result.samples, result.sampleRate);
+        const wavURL = URL.createObjectURL(wavBlob);
+        setPendingRecording({blob: wavBlob, url: wavURL});
         setIsUploading(true);
         try {
             await uploadRecording(sessionId, aStimulus.id, wavBlob);
