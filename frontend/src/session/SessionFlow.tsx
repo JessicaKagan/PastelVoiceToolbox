@@ -37,10 +37,12 @@ const MIN_DURATION_SECONDS = 1.5;
 // Below this RMS the recording is effectively silent.
 const MIN_RMS = 0.01;
 
-type Phase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
+type SessionPhase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
+type TrialPhase = 'idle' | 'recording' | 'review';
 
 export function SessionFlow() {
-    const [phase, setPhase] = useState<Phase>('mic');
+    const [sessionPhase, setSessionPhase] = useState<SessionPhase>('mic');
+    const [trialPhase, setTrialPhase] = useState<TrialPhase>('idle');
     const [micError, setMicError] = useState<string | null>(null);
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [sessionId, setSessionId] = useState<number | null>(null);
@@ -56,7 +58,7 @@ export function SessionFlow() {
     const stimuliQuery = useQuery({
         queryKey: ['stimuli'],
         queryFn: listStimuli,
-        enabled: phase === 'trials',
+        enabled: sessionPhase === 'trials',
     });
 
     // Cleanup on unmount: stop the recorder and release the mic.
@@ -72,7 +74,7 @@ export function SessionFlow() {
         try {
             const micStream = await requestMicrophone();
             setStream(micStream);
-            setPhase('consent');
+            setSessionPhase('consent');
         } catch {
             setMicError(
                 'Microphone access was denied. Please allow it in your browser and try again.',
@@ -86,7 +88,8 @@ export function SessionFlow() {
         try {
             const session = await createSession({ rawAudioOptIn: keepRecordings });
             setSessionId(session.id);
-            setPhase('trials');
+            setSessionPhase('trials');
+            setTrialPhase('idle');
         } catch (err) {
             setFlowError(
                 err instanceof ApiError
@@ -100,7 +103,9 @@ export function SessionFlow() {
 
     const handleStartRecording = () => {
         if (stream === null) return;
+
         setFlowError(null);
+        setTrialPhase('recording');
         recorderRef.current = startRecording(stream);
         setIsRecording(true);
     };
@@ -135,7 +140,7 @@ export function SessionFlow() {
         try {
             await uploadRecording(sessionId, aStimulus.id, wavBlob);
             if (trialIndex + 1 >= TRIAL_COUNT) {
-                setPhase('rating');
+                setSessionPhase('rating');
             } else {
                 setTrialIndex((index) => index + 1);
             }
@@ -154,9 +159,9 @@ export function SessionFlow() {
         setIsRatingSubmitting(true);
         try {
             await submitRatings(sessionId, { comfort: rating });
-            setPhase('analyzing');
+            setSessionPhase('analyzing');
             await triggerAnalysis(sessionId);
-            setPhase('done');
+            setSessionPhase('done');
         } catch (err) {
             setFlowError(
                 err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',
@@ -166,7 +171,7 @@ export function SessionFlow() {
         }
     };
 
-    if (phase === 'mic') {
+    if (sessionPhase === 'mic') {
         return (
             <div className="flex min-h-svh items-center justify-center p-4">
                 <Card className="w-full max-w-md">
@@ -193,7 +198,7 @@ export function SessionFlow() {
         );
     }
 
-    if (phase === 'consent') {
+    if (sessionPhase === 'consent') {
         return (
             <div className="flex min-h-svh items-center justify-center p-4">
                 <Card className="w-full max-w-md">
@@ -229,7 +234,7 @@ export function SessionFlow() {
         );
     }
 
-    if (phase === 'trials') {
+    if (sessionPhase === 'trials') {
         if (stimuliQuery.isLoading) {
             return (
                 <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
@@ -284,11 +289,11 @@ export function SessionFlow() {
         );
     }
 
-    if (phase === 'rating') {
+    if (sessionPhase === 'rating') {
         return <SelfRating onSubmit={handleRatingSubmit} isSubmitting={isRatingSubmitting} />;
     }
 
-    if (phase === 'analyzing') {
+    if (sessionPhase === 'analyzing') {
         return (
             <div className="flex min-h-svh items-center justify-center p-4 text-center">
                 <div>
