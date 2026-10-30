@@ -80,6 +80,15 @@ export function SessionFlow() {
         };
     }, [stream]);
 
+    // Revoke the take's object URL whenever it is replaced, or the component unmounts.
+    useEffect(() => {
+        return () => {
+            if (pendingRecording) {
+                URL.revokeObjectURL(pendingRecording.url);
+            }
+        };
+    }, [pendingRecording]);
+
     const handleAllowMicrophone = async () => {
         setMicError(null);
         try {
@@ -173,7 +182,6 @@ export function SessionFlow() {
 
     const handleReRecord = async () => {
         if (pendingRecording) {
-            URL.revokeObjectURL(pendingRecording.url);
             setPendingRecording(null);
         }
 
@@ -189,14 +197,19 @@ export function SessionFlow() {
         setIsUploading(true);
         try {
             await uploadRecording(sessionId, aStimulus.id, pendingRecording.blob);
+
             if (trialIndex + 1 >= TRIAL_COUNT) {
                 setSessionPhase('rating');
             } else {
                 setTrialPhase('idle');
                 setTrialIndex((index) => index + 1);
             }
+
+            // I51 (§3) - Always discard the pending recording (and unmount its URL via useEffect) if the trial succeeded.
+            setPendingRecording(null);
+
         } catch (err) {
-            // For I51 (§3) - Only set trialPhase back to idle if the trial succeeded. Server-side errors shouldn't discard trial audio.
+            // I51 (§3) - Only set trialPhase back to idle if the trial succeeded. Server-side errors shouldn't discard trial audio.
             setFlowError(
                 err instanceof ApiError ? err.message : 'Upload failed. Please try again.'
             );
