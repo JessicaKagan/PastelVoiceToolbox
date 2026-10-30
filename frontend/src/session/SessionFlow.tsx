@@ -43,7 +43,7 @@ const MIN_RMS = 0.01;
 /** Each stage of the user's session workflow. */
 type SessionPhase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
 
-/** Substages of the trail phase of a session, as implemented in https://github.com/JessicaKagan/PastelVoiceToolbox/issues/51. */
+/** Substages of the trial phase of a session, as implemented in https://github.com/JessicaKagan/PastelVoiceToolbox/issues/51. */
 type TrialPhase = 'idle' | 'recording' | 'review';
 type PendingRecording = { blob: Blob; url: string };
 
@@ -181,7 +181,7 @@ export function SessionFlow() {
         }
     };
 
-    const handleReRecord = async () => {
+    const handleReRecord = () => {
         if (pendingRecording) {
             setPendingRecording(null);
         }
@@ -327,10 +327,10 @@ export function SessionFlow() {
                             >
                                 Stop recording
                             </Button>
-                        ) : trialPhase === 'review' ? 
+                        ) : trialPhase === 'review' && pendingRecording !== null ? 
                         (
                             <RecordingReview
-                                objectUrl={pendingRecording?.url}
+                                objectUrl={pendingRecording.url}
                                 isUploading={isUploading}
                                 flowError={flowError}
                                 onReRecord={handleReRecord}
