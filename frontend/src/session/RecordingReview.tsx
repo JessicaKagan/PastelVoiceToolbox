@@ -17,19 +17,21 @@ export function RecordingReview({
 }: RecordingReviewProps) {
     return (
         <div>
-            <p>Check your recording</p>
+            <p className="mb-8">Check your recording</p>
             {flowError && (
                 <p role="alert" aria-live="polite" data-testid='upload-error' className="text-sm text-destructive">
                     {flowError}
                 </p>
             )}
-            <audio controls data-testid='check-recording' src={objectUrl} />
-            <Button onClick={onReRecord} disabled={isUploading} variant="outline">
-                Re-record
-            </Button>
-            <Button onClick={onUse} disabled={isUploading} variant="default">
-                {isUploading ? 'Uploading' : 'Use this recording'}
-            </Button>
+            <audio className="mb-8" controls data-testid='check-recording' src={objectUrl} />
+            <div className='flex justify-between mb-8'>
+                <Button onClick={onReRecord} disabled={isUploading} variant="outline">
+                    Re-record
+                </Button>
+                <Button onClick={onUse} disabled={isUploading} variant="default">
+                    {isUploading ? 'Uploading' : 'Use this recording'}
+                </Button>
+            </div>
         </div>
     );
 }
