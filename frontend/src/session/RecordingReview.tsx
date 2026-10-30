@@ -19,11 +19,11 @@ export function RecordingReview({
         <div>
             <p>Check your recording</p>
             {flowError && (
-                <p role="alert" aria-live="polite" className="text-sm text-destructive">
+                <p role="alert" aria-live="polite" data-testid='upload-error' className="text-sm text-destructive">
                     {flowError}
                 </p>
             )}
-            <audio controls src={objectUrl} />
+            <audio controls data-testid='check-recording' src={objectUrl} />
             <Button onClick={onReRecord} disabled={isUploading} variant="outline">
                 Re-record
             </Button>

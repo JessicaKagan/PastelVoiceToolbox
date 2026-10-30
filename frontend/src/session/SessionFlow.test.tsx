@@ -83,8 +83,6 @@ describe('SessionFlow', () => {
             getTracks: () => [],
         } as unknown as MediaStream);
         mockStartRecording.mockReturnValue(makeRecorder());
-        mockCreateObjectURL.mockReturnValue('');
-        mockRevokeObjectURL.mockReturnValue();
     });
 
     it('runs three /a/ trials, then self-rating, then analysis', async () => {
@@ -113,6 +111,12 @@ describe('SessionFlow', () => {
                 );
             }
         }
+
+        // Each successful trial creates a blob and URL, and then cleans it up after the upload.
+        await waitFor(() => {
+            expect(mockCreateObjectURL).toHaveBeenCalledTimes(3);
+            expect(mockRevokeObjectURL).toHaveBeenCalledTimes(3);
+        });
 
         // Self-rating → comfort 5 → analyze
         await waitFor(() =>
@@ -188,5 +192,98 @@ describe('SessionFlow', () => {
             expect(screen.getByText(/microphone access was denied/i)).toBeInTheDocument(),
         );
         expect(mockCreateSession).not.toHaveBeenCalled();
+    });
+
+    /** Tests for functionality in the RecordingReview subcomponent. */
+    describe('when reviewing recordings', async () => {
+        it(`doesn't increment the trial count when the user re-records`, async () => {
+            const user = userEvent.setup();
+            renderFlow();
+
+            await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+            await waitFor(() =>
+                expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
+            );
+            await user.click(screen.getByRole('button', { name: /start session/i }));
+            await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+
+            // Record a trial, but don't upload it.
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+            await user.click(screen.getByRole('button', { name: /stop recording/i }));
+            
+            await user.click(screen.getByRole('button', { name: /re-record/i }));
+            await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+        });
+
+        it(`discards the previous take when the user re-records`, async () => {
+            const user = userEvent.setup();
+            renderFlow();
+
+            await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+            await waitFor(() =>
+                expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
+            );
+            await user.click(screen.getByRole('button', { name: /start session/i }));
+            await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+
+            // Record a trial, then re-record it.
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+            await user.click(screen.getByRole('button', { name: /stop recording/i }));
+            await user.click(screen.getByRole('button', { name: /re-record/i }));
+
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+            await user.click(screen.getByRole('button', { name: /stop recording/i }));
+
+            // mockRevokeObjectURL lets go of the URL when called. Checking pendingRecording
+            // as well would make this test too dependent on the component's internal state.
+            expect(mockCreateObjectURL).toHaveBeenCalledTimes(2);
+            expect(mockRevokeObjectURL).toHaveBeenCalledTimes(1);
+        });
+
+        it(`allows users to listen to recordings regardless of audio opt-in status`, async () => {
+            const user = userEvent.setup();
+            renderFlow();
+
+            // Tests default to not opting in by default, so this test checks what happens
+            // if the user does in fact opt in to keep recordings on the server.
+            await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+            const toggle = await screen.findByRole('checkbox', {
+                name: /keep a copy of my recordings/i,
+            });
+            await user.click(toggle);
+            await waitFor(() =>
+                expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
+            );
+            await user.click(screen.getByRole('button', { name: /start session/i }));
+            await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+            await user.click(screen.getByRole('button', { name: /stop recording/i }));
+
+            const audio = await screen.getByTestId('check-recording');
+            expect(audio).toBeDefined();
+        });
+
+        it(`gracefully recovers from audio upload failures`, async () => {
+            mockUploadRecording.mockRejectedValue(new Error('generic error'));
+
+            const user = userEvent.setup();
+            renderFlow();
+
+            await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+            await waitFor(() =>
+                expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
+            );
+            await user.click(screen.getByRole('button', { name: /start session/i }));
+            await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+
+            // Record a trial and upload it.
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+            await user.click(screen.getByRole('button', { name: /stop recording/i }));
+            await user.click(screen.getByRole('button', { name: /use this recording/i }));
+
+            const alert = await screen.getByTestId('upload-error');
+            expect(alert).toBeDefined();
+        });
     });
 });
