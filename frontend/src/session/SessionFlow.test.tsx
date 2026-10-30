@@ -1,5 +1,6 @@
 // Session flow tests (M3 ticket §10): mock capture/upload → verify the
 // per-trial sequence, self-rating, and analyze trigger.
+// I51 (§3) adds tests for functionality in the RecordingReview subcomponent.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -33,6 +34,8 @@ const mockTriggerAnalysis = vi.mocked(triggerAnalysis);
 const mockListStimuli = vi.mocked(listStimuli);
 const mockRequestMicrophone = vi.mocked(requestMicrophone);
 const mockStartRecording = vi.mocked(startRecording);
+const mockCreateObjectURL = vi.mocked(URL.createObjectURL);
+const mockRevokeObjectURL = vi.mocked(URL.revokeObjectURL);
 
 const A_STIMULUS = { id: 1, kind: 'vowel', prompt_text: 'Sustain /a/', version: 1 };
 
@@ -80,6 +83,8 @@ describe('SessionFlow', () => {
             getTracks: () => [],
         } as unknown as MediaStream);
         mockStartRecording.mockReturnValue(makeRecorder());
+        mockCreateObjectURL.mockReturnValue('');
+        mockRevokeObjectURL.mockReturnValue();
     });
 
     it('runs three /a/ trials, then self-rating, then analysis', async () => {
@@ -98,6 +103,7 @@ describe('SessionFlow', () => {
         for (let trial = 1; trial <= 3; trial++) {
             await user.click(screen.getByRole('button', { name: /start recording/i }));
             await user.click(screen.getByRole('button', { name: /stop recording/i }));
+            await user.click(screen.getByRole('button', { name: /use this recording/i }));
             await waitFor(() => expect(mockUploadRecording).toHaveBeenCalledTimes(trial));
             if (trial < 3) {
                 await waitFor(() =>
