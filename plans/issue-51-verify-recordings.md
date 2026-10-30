@@ -79,7 +79,7 @@ Every "known test" promised in the issue body appears below.
 | Listen-back independent of opt-in | session created with `rawAudioOptIn: false` → review step still offers playback; `createSession` still called with the toggle value |
 | Failed client checks auto-rerecord | too-short / too-quiet → error text, no upload, no review UI, same trial (existing tests stay green) |
 | Upload failure | "Use" fails → `flowError` shown in review, audio element remains, Re-record/retry available |
-| Object URL lifecycle | `createObjectURL` called once per passed take; URL revoked on re-record and on unmount. Mock `URL.createObjectURL` / `URL.revokeObjectURL` — jsdom doesn't implement them |
+| Object URL lifecycle | `createObjectURL` called once per passed take; URL revoked on re-record and on unmount. Install doubles in `frontend/src/test/setup.ts` via `Object.defineProperty` (jsdom doesn't implement these methods — there is nothing to `vi.spyOn`) |
 
 ## 7. Definition of done
 
