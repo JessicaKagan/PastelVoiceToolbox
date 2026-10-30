@@ -15,6 +15,8 @@
 //   trials lets the user choose whether to keep a copy of the recordings
 //   (default off). The choice is sent as `raw_audio_opt_in` at session
 //   creation.
+// - When we add new stimuli to Pastel (see issues #21 and #44 for related work),
+//   we'll need to replace the hardcoded aStimulus checks and trial instructions in this component.
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -30,6 +32,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { rms } from '../lib/stats';
 import { SelfRating } from './SelfRating';
+import { RecordingReview } from './RecordingReview';
 
 const TRIAL_COUNT = 3;
 // Mirrors backend MIN_DURATION_SECONDS["vowel"] (quality/checks.py).
@@ -37,26 +40,36 @@ const MIN_DURATION_SECONDS = 1.5;
 // Below this RMS the recording is effectively silent.
 const MIN_RMS = 0.01;
 
-type Phase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
+/** Each stage of the user's session workflow. */
+type SessionPhase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
+
+/** Substages of the trial phase of a session, as implemented in https://github.com/JessicaKagan/PastelVoiceToolbox/issues/51. */
+type TrialPhase = 'idle' | 'recording' | 'review';
+type PendingRecording = { blob: Blob; url: string };
 
 export function SessionFlow() {
-    const [phase, setPhase] = useState<Phase>('mic');
+    const [sessionPhase, setSessionPhase] = useState<SessionPhase>('mic');
+    const [trialPhase, setTrialPhase] = useState<TrialPhase>('idle');
+
     const [micError, setMicError] = useState<string | null>(null);
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [sessionId, setSessionId] = useState<number | null>(null);
     const [trialIndex, setTrialIndex] = useState(0);
-    const [isRecording, setIsRecording] = useState(false);
+
+    const [isStartingSession, setIsStartingSession] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isRatingSubmitting, setIsRatingSubmitting] = useState(false);
+
+    const [pendingRecording, setPendingRecording] = useState<PendingRecording | null>(null);
+
     const [keepRecordings, setKeepRecordings] = useState(false);
-    const [isStartingSession, setIsStartingSession] = useState(false);
     const [flowError, setFlowError] = useState<string | null>(null);
     const recorderRef = useRef<Recorder | null>(null);
 
     const stimuliQuery = useQuery({
         queryKey: ['stimuli'],
         queryFn: listStimuli,
-        enabled: phase === 'trials',
+        enabled: sessionPhase === 'trials',
     });
 
     // Cleanup on unmount: stop the recorder and release the mic.
@@ -67,12 +80,21 @@ export function SessionFlow() {
         };
     }, [stream]);
 
+    // Revoke the take's object URL whenever it is replaced, or the component unmounts.
+    useEffect(() => {
+        return () => {
+            if (pendingRecording) {
+                URL.revokeObjectURL(pendingRecording.url);
+            }
+        };
+    }, [pendingRecording]);
+
     const handleAllowMicrophone = async () => {
         setMicError(null);
         try {
             const micStream = await requestMicrophone();
             setStream(micStream);
-            setPhase('consent');
+            setSessionPhase('consent');
         } catch {
             setMicError(
                 'Microphone access was denied. Please allow it in your browser and try again.',
@@ -86,7 +108,8 @@ export function SessionFlow() {
         try {
             const session = await createSession({ rawAudioOptIn: keepRecordings });
             setSessionId(session.id);
-            setPhase('trials');
+            setSessionPhase('trials');
+            setTrialPhase('idle');
         } catch (err) {
             setFlowError(
                 err instanceof ApiError
@@ -100,9 +123,10 @@ export function SessionFlow() {
 
     const handleStartRecording = () => {
         if (stream === null) return;
+
         setFlowError(null);
+        setTrialPhase('recording');
         recorderRef.current = startRecording(stream);
-        setIsRecording(true);
     };
 
     const handleStopRecording = async () => {
@@ -110,7 +134,10 @@ export function SessionFlow() {
         if (recorder === null) return;
         const result = recorder.stop();
         recorderRef.current = null;
-        setIsRecording(false);
+
+        // I51 (§3) - prepare the idle fallback, in case we need it. If client-side checks succeed,
+        // React will show the review without flickering through idle.
+        setTrialPhase('idle');
 
         // Client-side basics only (M3 §9); the server is authoritative.
         if (result.durationSeconds < MIN_DURATION_SECONDS) {
@@ -131,21 +158,9 @@ export function SessionFlow() {
         if (sessionId === null || aStimulus === undefined) return;
 
         const wavBlob = encodeWav(result.samples, result.sampleRate);
-        setIsUploading(true);
-        try {
-            await uploadRecording(sessionId, aStimulus.id, wavBlob);
-            if (trialIndex + 1 >= TRIAL_COUNT) {
-                setPhase('rating');
-            } else {
-                setTrialIndex((index) => index + 1);
-            }
-        } catch (err) {
-            setFlowError(
-                err instanceof ApiError ? err.message : 'Upload failed. Please try again.',
-            );
-        } finally {
-            setIsUploading(false);
-        }
+        const wavURL = URL.createObjectURL(wavBlob);
+        setPendingRecording({ blob: wavBlob, url: wavURL });
+        setTrialPhase('review');
     };
 
     const handleRatingSubmit = async (rating: number) => {
@@ -154,9 +169,9 @@ export function SessionFlow() {
         setIsRatingSubmitting(true);
         try {
             await submitRatings(sessionId, { comfort: rating });
-            setPhase('analyzing');
+            setSessionPhase('analyzing');
             await triggerAnalysis(sessionId);
-            setPhase('done');
+            setSessionPhase('done');
         } catch (err) {
             setFlowError(
                 err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',
@@ -166,7 +181,44 @@ export function SessionFlow() {
         }
     };
 
-    if (phase === 'mic') {
+    const handleReRecord = () => {
+        if (pendingRecording) {
+            setPendingRecording(null);
+        }
+
+        setTrialPhase('idle'); // The user chose to discard the take; start over.
+    };
+
+    const handleUploadFromReview = async () => {
+        const aStimulus = stimuliQuery.data?.find(
+            (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
+        );
+        if (sessionId === null || pendingRecording === null || aStimulus === undefined) return;
+
+        setIsUploading(true);
+        try {
+            await uploadRecording(sessionId, aStimulus.id, pendingRecording.blob);
+
+            if (trialIndex + 1 >= TRIAL_COUNT) {
+                setSessionPhase('rating');
+            } else {
+                setTrialPhase('idle');
+                setTrialIndex((index) => index + 1);
+            }
+
+            // I51 (§3) - Always discard the pending recording (and unmount its URL via useEffect) if the trial succeeded.
+            setPendingRecording(null);
+        } catch (err) {
+            // I51 (§3) - Only set trialPhase back to idle if the trial succeeded. Server-side errors shouldn't discard trial audio.
+            setFlowError(
+                err instanceof ApiError ? err.message : 'Upload failed. Please try again.',
+            );
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    if (sessionPhase === 'mic') {
         return (
             <div className="flex min-h-svh items-center justify-center p-4">
                 <Card className="w-full max-w-md">
@@ -193,7 +245,7 @@ export function SessionFlow() {
         );
     }
 
-    if (phase === 'consent') {
+    if (sessionPhase === 'consent') {
         return (
             <div className="flex min-h-svh items-center justify-center p-4">
                 <Card className="w-full max-w-md">
@@ -229,7 +281,7 @@ export function SessionFlow() {
         );
     }
 
-    if (phase === 'trials') {
+    if (sessionPhase === 'trials') {
         if (stimuliQuery.isLoading) {
             return (
                 <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
@@ -257,6 +309,7 @@ export function SessionFlow() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
+                        {/* FUTURE: When we add more stimuli, the instructions will need to be un-hardcoded. */}
                         <p className="text-sm text-muted-foreground">
                             Take a breath, then sustain a steady /a/ for a few seconds.
                         </p>
@@ -265,18 +318,22 @@ export function SessionFlow() {
                                 {flowError}
                             </p>
                         )}
-                        {isRecording ? (
-                            <Button
-                                onClick={handleStopRecording}
-                                variant="destructive"
-                                disabled={isUploading}
-                            >
+
+                        {trialPhase === 'recording' ? (
+                            <Button onClick={handleStopRecording} variant="destructive">
                                 Stop recording
                             </Button>
+                        ) : trialPhase === 'review' && pendingRecording !== null ? (
+                            <RecordingReview
+                                objectUrl={pendingRecording.url}
+                                isUploading={isUploading}
+                                flowError={flowError}
+                                onReRecord={handleReRecord}
+                                onUse={handleUploadFromReview}
+                            />
                         ) : (
-                            <Button onClick={handleStartRecording} disabled={isUploading}>
-                                {isUploading ? 'Uploading…' : 'Start recording'}
-                            </Button>
+                            // The default state (trialPhase === 'idle')
+                            <Button onClick={handleStartRecording}>Start recording</Button>
                         )}
                     </CardContent>
                 </Card>
@@ -284,11 +341,11 @@ export function SessionFlow() {
         );
     }
 
-    if (phase === 'rating') {
+    if (sessionPhase === 'rating') {
         return <SelfRating onSubmit={handleRatingSubmit} isSubmitting={isRatingSubmitting} />;
     }
 
-    if (phase === 'analyzing') {
+    if (sessionPhase === 'analyzing') {
         return (
             <div className="flex min-h-svh items-center justify-center p-4 text-center">
                 <div>
@@ -305,9 +362,7 @@ export function SessionFlow() {
         <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-4 text-center">
             <div>
                 <h1 className="text-2xl font-semibold">Session complete</h1>
-                <p className="mt-2 text-muted-foreground">
-                    Your measurements are ready to review.
-                </p>
+                <p className="mt-2 text-muted-foreground">Your measurements are ready to review.</p>
             </div>
             <div className="flex gap-3">
                 {sessionId !== null && (
