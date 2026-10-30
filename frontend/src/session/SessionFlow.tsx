@@ -32,6 +32,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { rms } from '../lib/stats';
 import { SelfRating } from './SelfRating';
+import { RecordingReview } from './RecordingReview';
 
 const TRIAL_COUNT = 3;
 // Mirrors backend MIN_DURATION_SECONDS["vowel"] (quality/checks.py).
@@ -304,9 +305,7 @@ export function SessionFlow() {
                                 {flowError}
                             </p>
                         )}
-                        {/* TODO: Should this be hooked up to use trialPhase? 
-                        Make sure we can distinguish the purpose of the 'recording' trialPhase
-                        from the the purpose of the separate isRecording and isUploading states. I think error tracking is the key? */}
+
                         {trialPhase === 'recording' ? (
                             <Button
                                 onClick={handleStopRecording}
@@ -314,32 +313,15 @@ export function SessionFlow() {
                             >
                                 Stop recording
                             </Button>
-                        ) : trialPhase === 'review' ? (
-                            // TODO: This is where the recording review lives during initial development (until it's extracted into a component).
-                            <div>
-                                {/* TODO: Determine what text to show to the user. */}
-                                <p>Check your recording</p>
-                                {flowError && (
-                                    <p role="alert" aria-live="polite" className="text-sm text-destructive">
-                                        {flowError}
-                                    </p>
-                                )}
-                                <audio controls src={pendingRecording?.url} />
-                                <Button 
-                                    onClick={handleReRecord}
-                                    disabled={isUploading}
-                                    variant="outline"
-                                >
-                                    Re-record
-                                </Button>
-                                <Button 
-                                    onClick={handleUploadFromReview}
-                                    disabled={isUploading}
-                                    className='border-primary bg-primary'
-                                >
-                                    Use this recording
-                                </Button>
-                            </div>                            
+                        ) : trialPhase === 'review' ? 
+                        (
+                            <RecordingReview
+                                objectUrl={pendingRecording?.url}
+                                isUploading={isUploading}
+                                flowError={flowError}
+                                onReRecord={handleReRecord}
+                                onUse={handleUploadFromReview}
+                            />                       
                         ) : ( // The default state (trialPhase === 'idle')
                             <Button onClick={handleStartRecording}>
                                 Start recording
