@@ -94,5 +94,6 @@ Every "known test" promised in the issue body appears below.
 ## 8. Open questions / deferred
 
 - **Perfect-take balance** (from the issue body): the review copy must not imply quality scoring. A follow-up ticket will decide whether re-record attempts should be surfaced or limited.
-- **Copy strings**: final wording for "Check your recording" / "Re-record" / "Use this recording" — verification framing per above.
+- **Copy strings**: resolved at implementation — "Check your recording" header, "Re-record" (outline), "Use this recording" (primary, shows "Uploading" while in flight). Verification framing, not scoring.
 - **Server-side quality** stays authoritative (M4) — the review step never overrides or predicts it.
+- **Stimulus-guard UX**: if the `/a/` stimulus can't be found at stop time, the flow returns to idle without a specific message (Option B disarm). An explicit user-facing error is deferred to the new-stimuli work (issues #21/#44 in the design notes), when the hardcoded `aStimulus` lookup is replaced.

@@ -135,19 +135,20 @@ export function SessionFlow() {
         const result = recorder.stop();
         recorderRef.current = null;
 
+        // I51 (§3) - prepare the idle fallback, in case we need it. If client-side checks succeed,
+        // React will show the review without flickering through idle.
+        setTrialPhase('idle');
+
         // Client-side basics only (M3 §9); the server is authoritative.
-        // For I51 (§3) - if the client-side check fails, discard the take and set the trialPhase back to idle. 
         if (result.durationSeconds < MIN_DURATION_SECONDS) {
             setFlowError(
                 `Recording was too short (${result.durationSeconds.toFixed(1)} s). ` +
                     `Please sustain the vowel for at least ${MIN_DURATION_SECONDS} s.`,
             );
-            setTrialPhase('idle');
             return;
         }
         if (rms(result.samples) < MIN_RMS) {
             setFlowError('The recording was too quiet. Please speak up and try again.');
-            setTrialPhase('idle');
             return;
         }
 
