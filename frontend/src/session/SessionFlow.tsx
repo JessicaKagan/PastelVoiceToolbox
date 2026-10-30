@@ -159,7 +159,7 @@ export function SessionFlow() {
 
         const wavBlob = encodeWav(result.samples, result.sampleRate);
         const wavURL = URL.createObjectURL(wavBlob);
-        setPendingRecording({blob: wavBlob, url: wavURL});
+        setPendingRecording({ blob: wavBlob, url: wavURL });
         setTrialPhase('review');
     };
 
@@ -187,7 +187,7 @@ export function SessionFlow() {
         }
 
         setTrialPhase('idle'); // The user chose to discard the take; start over.
-    }
+    };
 
     const handleUploadFromReview = async () => {
         const aStimulus = stimuliQuery.data?.find(
@@ -208,16 +208,15 @@ export function SessionFlow() {
 
             // I51 (§3) - Always discard the pending recording (and unmount its URL via useEffect) if the trial succeeded.
             setPendingRecording(null);
-
         } catch (err) {
             // I51 (§3) - Only set trialPhase back to idle if the trial succeeded. Server-side errors shouldn't discard trial audio.
             setFlowError(
-                err instanceof ApiError ? err.message : 'Upload failed. Please try again.'
+                err instanceof ApiError ? err.message : 'Upload failed. Please try again.',
             );
         } finally {
             setIsUploading(false);
         }
-    }
+    };
 
     if (sessionPhase === 'mic') {
         return (
@@ -321,25 +320,20 @@ export function SessionFlow() {
                         )}
 
                         {trialPhase === 'recording' ? (
-                            <Button
-                                onClick={handleStopRecording}
-                                variant="destructive"
-                            >
+                            <Button onClick={handleStopRecording} variant="destructive">
                                 Stop recording
                             </Button>
-                        ) : trialPhase === 'review' && pendingRecording !== null ? 
-                        (
+                        ) : trialPhase === 'review' && pendingRecording !== null ? (
                             <RecordingReview
                                 objectUrl={pendingRecording.url}
                                 isUploading={isUploading}
                                 flowError={flowError}
                                 onReRecord={handleReRecord}
                                 onUse={handleUploadFromReview}
-                            />                       
-                        ) : ( // The default state (trialPhase === 'idle')
-                            <Button onClick={handleStartRecording}>
-                                Start recording
-                            </Button>
+                            />
+                        ) : (
+                            // The default state (trialPhase === 'idle')
+                            <Button onClick={handleStartRecording}>Start recording</Button>
                         )}
                     </CardContent>
                 </Card>
@@ -368,9 +362,7 @@ export function SessionFlow() {
         <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-4 text-center">
             <div>
                 <h1 className="text-2xl font-semibold">Session complete</h1>
-                <p className="mt-2 text-muted-foreground">
-                    Your measurements are ready to review.
-                </p>
+                <p className="mt-2 text-muted-foreground">Your measurements are ready to review.</p>
             </div>
             <div className="flex gap-3">
                 {sessionId !== null && (
