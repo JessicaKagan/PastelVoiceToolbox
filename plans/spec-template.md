@@ -38,7 +38,8 @@ MUST appear in the spec's test plan — they are promises, not suggestions.
 > #### Required (the section(s) this ticket touches or extends):
 > **Issue:** [#N](https://github.com/JessicaKagan/PastelVoiceToolbox/issues/N)<br>
 > **Board:** Size (S), Priority (P — mirror the board; the board is the source of truth, this line is for spec readers)<br>
-> **Status:** Draft *(delete after the PR merges — the merged spec is the record)*
+> **Status:** Draft *(delete after the PR merges — the merged spec is the record)*<br>
+> **Agents:** read this issue via `gh issue view <N>` — never fetch the URL (private repo)
 
 ## 1. Summary *(required)*
 

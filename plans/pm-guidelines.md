@@ -18,6 +18,33 @@ useful, change the rule rather than accumulating exceptions.
   spec-driven source of truth — read it before coding, update it if
   requirements were missing or ambiguous (in the same PR as the code).
 
+### GitHub access — agents read via `gh`, never by URL
+
+The repo is **private**: unauthenticated HTTP fetch of GitHub resources always
+fails. Agents (and anyone scripting) read issues, PRs, and the board through
+the `gh` CLI with local credentials. URLs in this repo are for humans; the
+**issue number is the canonical handle** — translate any
+`github.com/JessicaKagan/...` link to the equivalent `gh` command.
+
+Pre-flight: `gh auth status` (token needs `repo` scope; board access needs the
+`project` scope — add it with `gh auth refresh -s project`).
+
+| Need | Command |
+|---|---|
+| Issue + full thread | `gh issue view <N> --comments` |
+| List issues by label | `gh issue list --label area:<area>` |
+| PR + diff | `gh pr view <N>` / `gh pr diff <N>` |
+| Board (project 3) | `gh project view 3 --owner JessicaKagan` |
+| Board items (Status/Priority/Size) | `gh project item-list 3 --owner JessicaKagan --format json` |
+| Anything else (e.g. Status-field board queries) | `gh api graphql` (Projects v2 is GraphQL) |
+
+If `gh` is missing, unauthenticated, or a lookup fails: **stop and ask the
+human** — never fabricate issue content, never fall back to a web fetch.
+
+If the repo ever goes public, drop this subsection — the gh-only access rule
+exists because the repo is private. The issue-as-source-of-truth conventions
+(spec lifecycle, dispatch contract) remain regardless.
+
 ## Board anatomy (project 3)
 
 | Field | Options | Meaning |
@@ -71,6 +98,49 @@ sub-issues / a parent issue) before work starts; the parent tracks the epic.
   it, you're over-spec'ing — fall down a tier.
 - Large tickets: the spec may define the sub-task breakdown (mirroring the
   sub-issues) and is written before the first sub-PR.
+
+## Dispatch prompt contract — when an agent is assigned an issue
+
+When work on an issue is handed to an agent, the prompt is a **contract, not a
+tutorial**: the mechanics (gh-only access, spec lifecycle, test commands) live
+in AGENTS.md and this file, which the agent auto-loads. Four parts:
+
+1. **Target** — repo + issue number (+ one-line title for humans). The number
+   is the canonical handle; the agent reads the issue via `gh issue view <N>`.
+   Do **not** paste the issue body into the prompt — the issue is the source
+   of truth and embedding a copy creates drift.
+2. **Read-first** — `gh issue view <N> --comments` (body + full thread), check
+   the Spec reference field, and read the referenced `plans/` specs before
+   writing any code.
+3. **Process contract** — no spec yet → author `plans/issue-<N>-<slug>.md`
+   with an `Issue: #N` header first (bug tiers apply); spec + code in **one
+   PR**; PR description ends with `Closes #N`; the issue's Out-of-scope list
+   is binding; if `gh` is missing or a lookup fails → stop and ask, never
+   fabricate, never fall back to a web fetch.
+4. **DoD** — tests green (frontend vitest from PowerShell per AGENTS.md,
+   backend `pytest -q`), `tsc -b` + lint clean, PR opened, issue Spec
+   reference updated.
+
+Worked example (issue #51):
+
+```text
+Work on GitHub issue #51 ("Add usability features for verifying recordings")
+in this repo (private — read GitHub data via `gh`, never by fetching URLs).
+
+First: `gh issue view 51 --comments` and read the full thread. If the Spec
+reference field is empty, author plans/issue-51-<slug>.md with an
+"Issue: #51" header per plans/pm-guidelines.md BEFORE writing code, then
+read the referenced parent specs (plans/voice-toolbox-spec.md §3.2, M3
+spec §9/§12). Out of scope in the issue is binding — no scope creep.
+
+Implement the spec; spec + code ship in ONE PR whose description ends with
+"Closes #51". Tests: frontend vitest run from PowerShell per AGENTS.md
+(cmd.exe breaks the Vitest worker), backend pytest -q, plus tsc -b and lint.
+Update the issue's Spec reference line to the new spec.
+
+If gh is missing/unauthenticated or a lookup fails, stop and ask — don't
+fabricate issue content. DoD: spec, code, green tests, PR with Closes #51.
+```
 
 ## Milestone triage ritual (~15 min)
 
