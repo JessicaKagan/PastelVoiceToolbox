@@ -83,3 +83,22 @@ python e2e/e2e_check.py
   (docker-compose). Route guards live in `frontend/src/auth/guards.tsx`; the
   API client (in-memory token, refresh-on-401) is `frontend/src/api/client.ts`.
 - **Keep READMEs up to date.** Stale READMEs make it harder for developers to install and contribute to Pastel. Whenever you make a major architectural change or update dependencies, inspect the README.md files for out of date information and update it accordingly.
+
+### GitHub access (private repo) — use `gh`, never fetch URLs
+
+This repo is **private**: unauthenticated HTTP fetch of GitHub resources
+(issues, PRs, projects) always fails. Read GitHub data exclusively through the
+`gh` CLI, which uses your local credentials.
+
+- **URLs are for humans, not for fetching.** Whenever you see a
+  `github.com/JessicaKagan/...` link in this repo, do NOT fetch it over HTTP —
+  translate it to the equivalent `gh` command. The **issue number is the
+  canonical handle**: `gh issue view <N>` (add `--comments` for the full
+  thread).
+- **Board data** (Status/Priority/Size) lives in project 3 — see the command
+  cheat-sheet in [`plans/pm-guidelines.md`](plans/pm-guidelines.md).
+- **If `gh` is missing, unauthenticated, or a lookup fails: stop and ask the
+  human.** Never fabricate issue content and never fall back to a web fetch.
+- **If the repo ever goes public, delete this subsection** — the gh-only rule
+  exists because the repo is private; the issue-as-source-of-truth conventions
+  above remain.
