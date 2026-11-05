@@ -29,6 +29,14 @@ GOAL_TYPES = [
                     "maxItems": 2,
                 },
                 "decay_hz": {"type": "number", "default": 50.0},
+                # Direction records intent (issue #48); defaults to "raise" for
+                # backward compatibility. The `directional` shape is symmetric,
+                # so the direction is expressed by the target range.
+                "direction": {
+                    "type": "string",
+                    "enum": ["raise", "lower"],
+                    "default": "raise",
+                },
             },
             "required": ["target_f0_range"],
         },

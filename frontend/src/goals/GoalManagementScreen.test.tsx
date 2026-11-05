@@ -74,7 +74,44 @@ describe('GoalManagementScreen', () => {
         await waitFor(() =>
             expect(mockUpdateGoalComponent).toHaveBeenCalledWith(1, 1, {
                 goal_type: 'f0_target',
-                config: { target_f0_range: [170, 220] },
+                // A goal with no direction defaults to "raise" on save.
+                config: { target_f0_range: [170, 220], direction: 'raise' },
+                weight: 1,
+            }),
+        );
+    });
+
+    it('preserves an existing lower direction on save', async () => {
+        mockListGoals.mockResolvedValue([
+            {
+                id: 2,
+                name: 'Lower pitch',
+                composition: { strategy: 'weighted_sum' },
+                status: 'active',
+                baseline_session_id: null,
+                components: [
+                    {
+                        id: 2,
+                        goal_type: 'f0_target',
+                        config: { target_f0_range: [100, 140], direction: 'lower' },
+                        weight: 1,
+                    },
+                ],
+            },
+        ]);
+        const user = userEvent.setup();
+        renderGoals();
+
+        await screen.findByText('Lower pitch');
+        const minInput = screen.getByLabelText('Min (Hz)');
+        await user.clear(minInput);
+        await user.type(minInput, '110');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        await waitFor(() =>
+            expect(mockUpdateGoalComponent).toHaveBeenCalledWith(2, 2, {
+                goal_type: 'f0_target',
+                config: { target_f0_range: [110, 140], direction: 'lower' },
                 weight: 1,
             }),
         );

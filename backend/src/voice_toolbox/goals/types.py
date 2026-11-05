@@ -84,6 +84,16 @@ GOAL_TYPES: dict[str, GoalType] = {
                     "maxItems": 2,
                 },
                 "decay_hz": {"type": "number", "default": 50.0},
+                # Direction records intent (issue #48). The `directional` shape
+                # is symmetric, so the direction is expressed by the target
+                # range; this field disambiguates raise vs. lower goals. It is
+                # metadata today (no shape change) and defaults to "raise" for
+                # backward compatibility with existing goals.
+                "direction": {
+                    "type": "string",
+                    "enum": ["raise", "lower"],
+                    "default": "raise",
+                },
             },
             "required": ["target_f0_range"],
         },

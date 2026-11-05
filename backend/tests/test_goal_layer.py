@@ -6,6 +6,7 @@ import pytest
 
 from voice_toolbox.goals.composition import all_required, any_component, weighted_sum
 from voice_toolbox.goals.shapes import directional, trend, zone
+from voice_toolbox.goals.types import get_goal_type
 from voice_toolbox.models import FeatureVector
 
 
@@ -40,6 +41,28 @@ class TestDirectional:
         # A goal component whose feature the session's stimuli don't produce
         # must degrade to 0.0, not fail the session (M3 e2e fix).
         assert directional("f0", self.config, [_vector({})]) == 0.0
+
+    def test_low_range_scores_symmetrically(self):
+        # Lower-pitch goal (issue #48): the directional shape is symmetric, so
+        # a low target range scores the same way as a high one.
+        config = {"target_f0_range": [100, 140], "decay_hz": 50.0}
+        assert directional("f0", config, [_vector({"f0": 120.0})]) == 1.0
+        # 25 Hz past the upper edge (165) → 1 - 25/50 = 0.5
+        assert directional("f0", config, [_vector({"f0": 165.0})]) == pytest.approx(0.5)
+        assert directional("f0", config, [_vector({"f0": 200.0})]) == 0.0
+        assert directional("f0", config, [_vector({})]) == 0.0
+
+
+class TestGoalTypeConfigSchema:
+    """f0_target config schema advertises the direction field (issue #48)."""
+
+    def test_f0_target_direction_field(self):
+        schema = get_goal_type("f0_target").config_schema
+        direction = schema["properties"]["direction"]
+        assert direction["enum"] == ["raise", "lower"]
+        assert direction["default"] == "raise"
+        # direction is optional metadata; the range stays required.
+        assert schema["required"] == ["target_f0_range"]
 
 
 class TestTrend:

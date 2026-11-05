@@ -3,9 +3,9 @@
 // DESIGN NOTES
 // ------------
 // - Always creates exactly one Goal (M3 decision). The direction picker maps
-//   to components: raise pitch → f0_target, brighten resonance →
-//   resonance_trend, both → both components. Composition is always
-//   weighted_sum (M2 §7.3).
+//   to components: raise pitch → f0_target, lower pitch → f0_target (lower
+//   direction), brighten resonance → resonance_trend, raise both → both
+//   components. Composition is always weighted_sum (M2 §7.3).
 // - The F0 range is a placeholder (180–220 Hz, M3 §12), clearly labeled as
 //   adjustable and not clinically validated. Published reference ranges are a
 //   backlog item (spec §14).
@@ -15,7 +15,7 @@
 //   is a React Hook Form + Zod form because it has real validation rules
 //   (bounds + min < max).
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
@@ -37,8 +37,9 @@ import {
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 
-type Direction = 'raise_pitch' | 'brighten_resonance' | 'both';
+type Direction = 'raise_pitch' | 'brighten_resonance' | 'lower_pitch' | 'raise_both';
 
+// Metadata for the direction buttons displayed to users.
 const DIRECTIONS: Array<{ value: Direction; label: string; description: string }> = [
     {
         value: 'raise_pitch',
@@ -46,25 +47,37 @@ const DIRECTIONS: Array<{ value: Direction; label: string; description: string }
         description: 'Work toward a higher, more feminine-typical pitch range',
     },
     {
+        value: 'lower_pitch',
+        label: 'Lower pitch',
+        description: 'Work toward a lower, more masculine-typical pitch range',
+    },
+    {
         value: 'brighten_resonance',
         label: 'Brighten resonance',
         description: 'Shift resonance toward a brighter, more forward placement',
     },
     {
-        value: 'both',
-        label: 'Both',
-        description: 'Work on pitch and resonance together',
+        value: 'raise_both',
+        label: 'Raise both',
+        description: 'Work on raising pitch and brightening resonance together',
     },
 ];
 
+// A keyed lookup for goal names, which are used when creating user goal objects
+// in the backend. Keys here must match values in DIRECTIONS, and the names are
+// later displayed to users in the dashboard and goal management screens.
 const DIRECTION_NAMES: Record<Direction, string> = {
     raise_pitch: 'Raise pitch',
     brighten_resonance: 'Brighten resonance',
-    both: 'Raise pitch + brighten resonance',
+    lower_pitch: 'Lower pitch',
+    raise_both: 'Raise pitch + brighten resonance',
 };
 
-// Placeholder range (M3 §12): not clinically validated; adjustable in-wizard.
-const DEFAULT_F0_RANGE = { f0Min: 180, f0Max: 220 };
+// Placeholder ranges (M3 §12, issue #48): not clinically validated; 
+// adjustable in-wizard. The higher range is for transfeminine goals, 
+// and the lower range is for transmasculine goals.
+const DEFAULT_HIGHER_F0_RANGE = { f0Min: 180, f0Max: 220 };
+const DEFAULT_LOWER_F0_RANGE = { f0Min: 100, f0Max: 140 };
 
 const f0Schema = z
     .object({
@@ -92,7 +105,8 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
     const [direction, setDirection] = useState<Direction | null>(null);
     const [error, setError] = useState<string | null>(null);
 
-    const needsF0 = direction === 'raise_pitch' || direction === 'both';
+    const needsF0 =
+        direction === 'raise_pitch' || direction === 'lower_pitch' || direction === 'raise_both';
 
     // z.coerce.number() makes the schema input type `unknown` (the raw string
     // from the input); the explicit generics tell RHF the field type is the
@@ -100,11 +114,18 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
     const {
         register,
         handleSubmit,
+        reset,
         formState: { errors },
     } = useForm<z.input<typeof f0Schema>, unknown, z.output<typeof f0Schema>>({
         resolver: zodResolver(f0Schema),
-        defaultValues: DEFAULT_F0_RANGE,
+        defaultValues: DEFAULT_HIGHER_F0_RANGE,
     });
+
+    // Reset the F0 form to the direction-appropriate default when the direction
+    // changes (issue #48): lower-pitch goals start from a lower range.
+    useEffect(() => {
+        reset(direction === 'lower_pitch' ? DEFAULT_LOWER_F0_RANGE : DEFAULT_HIGHER_F0_RANGE);
+    }, [direction, reset]);
 
     const createMutation = useMutation({
         mutationFn: (input: CreateGoalInput) => createGoal(input),
@@ -118,14 +139,19 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
 
     const buildGoal = (f0: F0FormValues): CreateGoalInput => {
         const components: CreateGoalInput['components'] = [];
-        if (direction === 'raise_pitch' || direction === 'both') {
+        if (direction === 'raise_pitch' || direction === 'lower_pitch' || direction === 'raise_both') {
             components.push({
                 goal_type: 'f0_target',
-                config: { target_f0_range: [f0.f0Min, f0.f0Max] },
+                config: {
+                    target_f0_range: [f0.f0Min, f0.f0Max],
+                    // Direction records intent (issue #48); the shape is
+                    // symmetric, so the range expresses the actual target.
+                    direction: direction === 'lower_pitch' ? 'lower' : 'raise',
+                },
                 weight: 1,
             });
         }
-        if (direction === 'brighten_resonance' || direction === 'both') {
+        if (direction === 'brighten_resonance' || direction === 'raise_both') {
             components.push({ goal_type: 'resonance_trend', config: {}, weight: 1 });
         }
         return {
@@ -143,7 +169,7 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
     const handleConfirmWithoutF0 = () => {
         if (direction === null) return;
         // F0 values are unused for a resonance-only goal; pass defaults.
-        createMutation.mutate(buildGoal(DEFAULT_F0_RANGE));
+        createMutation.mutate(buildGoal(DEFAULT_HIGHER_F0_RANGE));
     };
 
     return (
