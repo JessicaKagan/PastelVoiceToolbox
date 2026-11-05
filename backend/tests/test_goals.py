@@ -56,6 +56,33 @@ class TestGoalCRUD:
         assert response.status_code == 200
         assert response.json()["id"] == goal_id
 
+    def test_create_goal_with_lower_direction(self, client, auth_headers):
+        # Lower-pitch goal (issue #48): `direction` is an optional config field
+        # that round-trips through the JSONB config.
+        headers = auth_headers()
+        response = client.post(
+            "/api/goals",
+            headers=headers,
+            json={
+                "name": "lower pitch",
+                "composition": {"strategy": "weighted_sum"},
+                "components": [
+                    {
+                        "goal_type": "f0_target",
+                        "config": {"target_f0_range": [100, 140], "direction": "lower"},
+                        "weight": 1.0,
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 201
+        goal_id = response.json()["id"]
+        fetched = client.get(f"/api/goals/{goal_id}", headers=headers)
+        assert fetched.status_code == 200
+        config = fetched.json()["components"][0]["config"]
+        assert config["direction"] == "lower"
+        assert config["target_f0_range"] == [100, 140]
+
 
 class TestComponents:
     def test_add_component(self, client, auth_headers):
