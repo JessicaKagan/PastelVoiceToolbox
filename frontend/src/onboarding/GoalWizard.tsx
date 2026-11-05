@@ -39,6 +39,7 @@ import { Label } from '../components/ui/label';
 
 type Direction = 'raise_pitch' | 'brighten_resonance' | 'lower_pitch' | 'raise_both';
 
+// Metadata for the direction buttons displayed to users.
 const DIRECTIONS: Array<{ value: Direction; label: string; description: string }> = [
     {
         value: 'raise_pitch',
@@ -62,6 +63,9 @@ const DIRECTIONS: Array<{ value: Direction; label: string; description: string }
     },
 ];
 
+// A keyed lookup for goal names, which are used when creating user goal objects
+// in the backend. Keys here must match values in DIRECTIONS, and the names are
+// later displayed to users in the dashboard and goal management screens.
 const DIRECTION_NAMES: Record<Direction, string> = {
     raise_pitch: 'Raise pitch',
     brighten_resonance: 'Brighten resonance',
