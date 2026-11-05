@@ -44,7 +44,7 @@ describe('GoalWizard', () => {
             components: [
                 {
                     goal_type: 'f0_target',
-                    config: { target_f0_range: [180, 220] },
+                    config: { target_f0_range: [180, 220], direction: 'raise' },
                     weight: 1,
                 },
             ],
@@ -66,13 +66,14 @@ describe('GoalWizard', () => {
         });
     });
 
-    it('creates one goal with two components for "both"', async () => {
+    it('creates one goal with two components for "raise both"', async () => {
         const user = userEvent.setup();
         const { onCreated } = renderWizard();
 
-        // Accessible name is "BothWork on pitch and resonance together" (label +
-        // description concatenated), so match the prefix, not the exact string.
-        await user.click(screen.getByRole('button', { name: /^both/i }));
+        // Accessible name is "Raise bothWork on raising pitch and brightening
+        // resonance together" (label + description concatenated), so match the
+        // prefix, not the exact string.
+        await user.click(screen.getByRole('button', { name: /^raise both/i }));
         await user.click(screen.getByRole('button', { name: /create goal/i }));
 
         await waitFor(() => expect(onCreated).toHaveBeenCalled());
@@ -83,10 +84,36 @@ describe('GoalWizard', () => {
             components: [
                 {
                     goal_type: 'f0_target',
-                    config: { target_f0_range: [180, 220] },
+                    config: { target_f0_range: [180, 220], direction: 'raise' },
                     weight: 1,
                 },
                 { goal_type: 'resonance_trend', config: {}, weight: 1 },
+            ],
+        });
+    });
+
+    it('creates a lower-pitch f0_target goal with direction "lower"', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = renderWizard();
+
+        await user.click(screen.getByRole('button', { name: /lower pitch/i }));
+
+        // The form resets to the lower default range for a lower-pitch goal.
+        expect(screen.getByLabelText('Min (Hz)')).toHaveValue(100);
+        expect(screen.getByLabelText('Max (Hz)')).toHaveValue(140);
+
+        await user.click(screen.getByRole('button', { name: /create goal/i }));
+
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(mockCreateGoal).toHaveBeenCalledWith({
+            name: 'Lower pitch',
+            composition: { strategy: 'weighted_sum' },
+            components: [
+                {
+                    goal_type: 'f0_target',
+                    config: { target_f0_range: [100, 140], direction: 'lower' },
+                    weight: 1,
+                },
             ],
         });
     });
