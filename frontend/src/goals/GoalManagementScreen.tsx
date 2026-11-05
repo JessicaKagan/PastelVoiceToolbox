@@ -59,7 +59,14 @@ function F0ComponentEditor({ component, onSave, onRemove, isSaving }: EditorProp
     const submit = (values: z.output<typeof f0Schema>) =>
         onSave({
             goal_type: 'f0_target',
-            config: { target_f0_range: [values.f0Min, values.f0Max] },
+            config: {
+                target_f0_range: [values.f0Min, values.f0Max],
+                // Preserve the goal's direction on save (issue #48) so editing
+                // a lower-pitch goal doesn't drop the metadata. Existing goals
+                // without the field default to "raise".
+                direction:
+                    (component.config.direction as 'raise' | 'lower' | undefined) ?? 'raise',
+            },
             weight: values.weight,
         });
 
