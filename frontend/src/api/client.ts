@@ -37,12 +37,27 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
     unauthorizedHandler = handler;
 }
 
+// A single Pydantic validation error (FastAPI 422 responses return an array of
+// these under `detail`). `loc` is the path to the offending field, e.g.
+// ["body", "email"].
+export interface ValidationErrorDetail {
+    loc: (string | number)[];
+    msg: string;
+    type: string;
+}
+
 export class ApiError extends Error {
     status: number;
+    // Structured Pydantic validation errors, when the backend returns them.
+    // `message` is always a human-readable string (the array is flattened), so
+    // existing consumers that read `err.message` keep working; screens that
+    // want per-field errors can read `details` instead.
+    details?: ValidationErrorDetail[];
 
-    constructor(status: number, message: string) {
+    constructor(status: number, message: string, details?: ValidationErrorDetail[]) {
         super(message);
         this.status = status;
+        this.details = details;
     }
 }
 
@@ -99,14 +114,25 @@ async function send(path: string, options: RequestInit): Promise<Response> {
 
 async function parse<T>(response: Response): Promise<T> {
     if (!response.ok) {
-        let detail = response.statusText;
+        let detail: unknown = response.statusText;
+        let details: ValidationErrorDetail[] | undefined;
         try {
             const body = await response.json();
-            if (body.detail) detail = body.detail;
+            if (Array.isArray(body.detail)) {
+                // Pydantic 422: `detail` is an array of { loc, msg, type }.
+                // Keep the structured form on `details` and flatten it into a
+                // readable message so `err.message` stays a string.
+                details = body.detail as ValidationErrorDetail[];
+                detail = details
+                    .map((e) => e.msg ?? 'Invalid value')
+                    .join('; ');
+            } else if (body.detail) {
+                detail = body.detail;
+            }
         } catch {
             // non-JSON error body; keep statusText
         }
-        throw new ApiError(response.status, detail);
+        throw new ApiError(response.status, String(detail), details);
     }
     if (response.status === 204) {
         return undefined as T;
