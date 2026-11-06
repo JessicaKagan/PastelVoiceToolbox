@@ -79,6 +79,36 @@ describe('api client', () => {
         });
     });
 
+    it('flattens a Pydantic validation error array into a readable message', async () => {
+        const detail = [
+            {
+                loc: ['body', 'email'],
+                msg: 'value is not a valid email address',
+                type: 'value_error',
+            },
+            {
+                loc: ['body', 'password'],
+                msg: 'String should have at least 12 characters',
+                type: 'string_too_short',
+            },
+        ];
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValue(
+                    jsonResponse(422, { detail }, 'Unprocessable Entity'),
+                ),
+        );
+
+        await expect(api.post('/auth/register', {})).rejects.toMatchObject({
+            status: 422,
+            message:
+                'value is not a valid email address; String should have at least 12 characters',
+            details: detail,
+        });
+    });
+
     it('returns undefined for 204 responses', async () => {
         vi.stubGlobal(
             'fetch',
