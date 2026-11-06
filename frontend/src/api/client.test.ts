@@ -88,7 +88,7 @@ describe('api client', () => {
             },
             {
                 loc: ['body', 'password'],
-                msg: 'String should have at least 8 characters',
+                msg: 'String should have at least 12 characters',
                 type: 'string_too_short',
             },
         ];
@@ -104,7 +104,7 @@ describe('api client', () => {
         await expect(api.post('/auth/register', {})).rejects.toMatchObject({
             status: 422,
             message:
-                'value is not a valid email address; String should have at least 8 characters',
+                'value is not a valid email address; String should have at least 12 characters',
             details: detail,
         });
     });
