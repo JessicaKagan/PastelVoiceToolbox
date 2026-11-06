@@ -18,7 +18,13 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from voice_toolbox.config import settings
 
-engine = create_engine(settings.database_url)
+# Short connect timeout so a missing/unreachable Postgres fails fast with a
+# clear error instead of hanging silently at import (see backend/README.md).
+# Implemented for issue #56 (https://github.com/JessicaKagan/PastelVoiceToolbox/issues/56)
+engine = create_engine(
+    settings.database_url,
+    connect_args={"connect_timeout": 5},
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
