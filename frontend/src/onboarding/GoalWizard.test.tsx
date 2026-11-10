@@ -62,7 +62,9 @@ describe('GoalWizard', () => {
         expect(mockCreateGoal).toHaveBeenCalledWith({
             name: 'Brighten resonance',
             composition: { strategy: 'weighted_sum' },
-            components: [{ goal_type: 'resonance_trend', config: {}, weight: 1 }],
+            components: [
+                { goal_type: 'resonance_trend', config: { direction: 'brighter' }, weight: 1 },
+            ],
         });
     });
 
@@ -87,7 +89,7 @@ describe('GoalWizard', () => {
                     config: { target_f0_range: [180, 220], direction: 'raise' },
                     weight: 1,
                 },
-                { goal_type: 'resonance_trend', config: {}, weight: 1 },
+                { goal_type: 'resonance_trend', config: { direction: 'brighter' }, weight: 1 },
             ],
         });
     });
@@ -114,6 +116,55 @@ describe('GoalWizard', () => {
                     config: { target_f0_range: [100, 140], direction: 'lower' },
                     weight: 1,
                 },
+            ],
+        });
+    });
+
+    it('creates a resonance_trend goal with direction "darker" for "lower resonance"', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = renderWizard();
+
+        await user.click(screen.getByRole('button', { name: /^lower resonance/i }));
+
+        // Resonance-only: no F0 form is shown.
+        expect(screen.queryByLabelText('Min (Hz)')).toBeNull();
+
+        await user.click(screen.getByRole('button', { name: /create goal/i }));
+
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(mockCreateGoal).toHaveBeenCalledWith({
+            name: 'Lower resonance',
+            composition: { strategy: 'weighted_sum' },
+            components: [
+                { goal_type: 'resonance_trend', config: { direction: 'darker' }, weight: 1 },
+            ],
+        });
+    });
+
+    it('creates one goal with two components for "lower both"', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = renderWizard();
+
+        await user.click(screen.getByRole('button', { name: /^lower both/i }));
+
+        // The form resets to the lower default range for a lower-both goal.
+        expect(screen.getByLabelText('Min (Hz)')).toHaveValue(100);
+        expect(screen.getByLabelText('Max (Hz)')).toHaveValue(140);
+
+        await user.click(screen.getByRole('button', { name: /create goal/i }));
+
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(mockCreateGoal).toHaveBeenCalledTimes(1);
+        expect(mockCreateGoal).toHaveBeenCalledWith({
+            name: 'Lower pitch + darker resonance',
+            composition: { strategy: 'weighted_sum' },
+            components: [
+                {
+                    goal_type: 'f0_target',
+                    config: { target_f0_range: [100, 140], direction: 'lower' },
+                    weight: 1,
+                },
+                { goal_type: 'resonance_trend', config: { direction: 'darker' }, weight: 1 },
             ],
         });
     });
