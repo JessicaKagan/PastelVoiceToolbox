@@ -83,6 +83,32 @@ class TestGoalCRUD:
         assert config["direction"] == "lower"
         assert config["target_f0_range"] == [100, 140]
 
+    def test_create_goal_with_darker_resonance(self, client, auth_headers):
+        # Lower-resonance goal (issue #59): `direction` is an optional config
+        # field that round-trips through the JSONB config.
+        headers = auth_headers()
+        response = client.post(
+            "/api/goals",
+            headers=headers,
+            json={
+                "name": "lower resonance",
+                "composition": {"strategy": "weighted_sum"},
+                "components": [
+                    {
+                        "goal_type": "resonance_trend",
+                        "config": {"direction": "darker"},
+                        "weight": 1.0,
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 201
+        goal_id = response.json()["id"]
+        fetched = client.get(f"/api/goals/{goal_id}", headers=headers)
+        assert fetched.status_code == 200
+        config = fetched.json()["components"][0]["config"]
+        assert config["direction"] == "darker"
+
 
 class TestComponents:
     def test_add_component(self, client, auth_headers):
