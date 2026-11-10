@@ -3,9 +3,10 @@
 // DESIGN NOTES
 // ------------
 // - Always creates exactly one Goal (M3 decision). The direction picker maps
-//   to components: raise pitch → f0_target, lower pitch → f0_target (lower
-//   direction), brighten resonance → resonance_trend, raise both → both
-//   components. Composition is always weighted_sum (M2 §7.3).
+//   to components: raise/lower pitch → f0_target (direction raise/lower),
+//   brighten/darker resonance → resonance_trend (direction brighter/darker),
+//   raise both / lower both → both components. Composition is always
+//   weighted_sum (M2 §7.3).
 // - The F0 range is a placeholder (180–220 Hz, M3 §12), clearly labeled as
 //   adjustable and not clinically validated. Published reference ranges are a
 //   backlog item (spec §14).
@@ -37,7 +38,13 @@ import {
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 
-type Direction = 'raise_pitch' | 'brighten_resonance' | 'lower_pitch' | 'raise_both';
+type Direction =
+    | 'raise_pitch'
+    | 'brighten_resonance'
+    | 'lower_pitch'
+    | 'raise_both'
+    | 'darker_resonance'
+    | 'darker_both';
 
 // Metadata for the direction buttons displayed to users.
 const DIRECTIONS: Array<{ value: Direction; label: string; description: string }> = [
@@ -61,6 +68,16 @@ const DIRECTIONS: Array<{ value: Direction; label: string; description: string }
         label: 'Raise both',
         description: 'Work on raising pitch and brightening resonance together',
     },
+    {
+        value: 'darker_resonance',
+        label: 'Lower resonance',
+        description: 'Shift resonance toward a darker, more masculine-typical placement',
+    },
+    {
+        value: 'darker_both',
+        label: 'Lower both',
+        description: 'Work on lowering pitch and darkening resonance together',
+    },
 ];
 
 // A keyed lookup for goal names, which are used when creating user goal objects
@@ -71,6 +88,8 @@ const DIRECTION_NAMES: Record<Direction, string> = {
     brighten_resonance: 'Brighten resonance',
     lower_pitch: 'Lower pitch',
     raise_both: 'Raise pitch + brighten resonance',
+    darker_resonance: 'Lower resonance',
+    darker_both: 'Lower pitch + darker resonance',
 };
 
 // Placeholder ranges (M3 §12, issue #48): not clinically validated; 
@@ -106,7 +125,10 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
     const [error, setError] = useState<string | null>(null);
 
     const needsF0 =
-        direction === 'raise_pitch' || direction === 'lower_pitch' || direction === 'raise_both';
+        direction === 'raise_pitch' ||
+        direction === 'lower_pitch' ||
+        direction === 'raise_both' ||
+        direction === 'darker_both';
 
     // z.coerce.number() makes the schema input type `unknown` (the raw string
     // from the input); the explicit generics tell RHF the field type is the
@@ -124,7 +146,11 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
     // Reset the F0 form to the direction-appropriate default when the direction
     // changes (issue #48): lower-pitch goals start from a lower range.
     useEffect(() => {
-        reset(direction === 'lower_pitch' ? DEFAULT_LOWER_F0_RANGE : DEFAULT_HIGHER_F0_RANGE);
+        reset(
+            direction === 'lower_pitch' || direction === 'darker_both'
+                ? DEFAULT_LOWER_F0_RANGE
+                : DEFAULT_HIGHER_F0_RANGE,
+        );
     }, [direction, reset]);
 
     const createMutation = useMutation({
@@ -139,20 +165,44 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
 
     const buildGoal = (f0: F0FormValues): CreateGoalInput => {
         const components: CreateGoalInput['components'] = [];
-        if (direction === 'raise_pitch' || direction === 'lower_pitch' || direction === 'raise_both') {
+        const wantsF0 =
+            direction === 'raise_pitch' ||
+            direction === 'lower_pitch' ||
+            direction === 'raise_both' ||
+            direction === 'darker_both';
+        const wantsResonance =
+            direction === 'brighten_resonance' ||
+            direction === 'raise_both' ||
+            direction === 'darker_resonance' ||
+            direction === 'darker_both';
+        if (wantsF0) {
             components.push({
                 goal_type: 'f0_target',
                 config: {
                     target_f0_range: [f0.f0Min, f0.f0Max],
                     // Direction records intent (issue #48); the shape is
                     // symmetric, so the range expresses the actual target.
-                    direction: direction === 'lower_pitch' ? 'lower' : 'raise',
+                    direction:
+                        direction === 'lower_pitch' || direction === 'darker_both'
+                            ? 'lower'
+                            : 'raise',
                 },
                 weight: 1,
             });
         }
-        if (direction === 'brighten_resonance' || direction === 'raise_both') {
-            components.push({ goal_type: 'resonance_trend', config: {}, weight: 1 });
+        if (wantsResonance) {
+            components.push({
+                goal_type: 'resonance_trend',
+                // Explicit direction (issue #59): the backend defaults to
+                // "brighter", but the wizard output is self-describing.
+                config: {
+                    direction:
+                        direction === 'darker_resonance' || direction === 'darker_both'
+                            ? 'darker'
+                            : 'brighter',
+                },
+                weight: 1,
+            });
         }
         return {
             name: DIRECTION_NAMES[direction as Direction],
@@ -260,7 +310,7 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
                             </form>
                         )}
 
-                        {direction === 'brighten_resonance' && (
+                        {(direction === 'brighten_resonance' || direction === 'darker_resonance') && (
                             <>
                                 {error && (
                                     <p
