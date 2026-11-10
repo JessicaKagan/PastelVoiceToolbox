@@ -84,21 +84,38 @@ python e2e/e2e_check.py
   API client (in-memory token, refresh-on-401) is `frontend/src/api/client.ts`.
 - **Keep READMEs up to date.** Stale READMEs make it harder for developers to install and contribute to Pastel. Whenever you make a major architectural change or update dependencies, inspect the README.md files for out of date information and update it accordingly.
 
-### GitHub access (private repo) — use `gh`, never fetch URLs
+### GitHub access (private repo) — GitHub MCP, `gh` fallback
 
 This repo is **private**: unauthenticated HTTP fetch of GitHub resources
-(issues, PRs, projects) always fails. Read GitHub data exclusively through the
-`gh` CLI, which uses your local credentials.
+(issues, PRs, projects) always fails. Read GitHub data through the **GitHub
+MCP server** (preferred) or the `gh` CLI (fallback), both of which use your
+local credentials.
 
 - **URLs are for humans, not for fetching.** Whenever you see a
   `github.com/JessicaKagan/...` link in this repo, do NOT fetch it over HTTP —
-  translate it to the equivalent `gh` command. The **issue number is the
-  canonical handle**: `gh issue view <N>` (add `--comments` for the full
-  thread).
-- **Board data** (Status/Priority/Size) lives in project 3 — see the command
-  cheat-sheet in [`plans/pm-guidelines.md`](plans/pm-guidelines.md).
-- **If `gh` is missing, unauthenticated, or a lookup fails: stop and ask the
-  human.** Never fabricate issue content and never fall back to a web fetch.
-- **If the repo ever goes public, delete this subsection** — the gh-only rule
-  exists because the repo is private; the issue-as-source-of-truth conventions
-  above remain.
+  translate it to the equivalent MCP tool or `gh` command. The **issue number
+  is the canonical handle**.
+- **MCP toolset requirement.** The GitHub MCP server groups tools into
+  *toolsets*, and the default set (`context, repos, issues, pull_requests,
+  users`) does **not** include `projects`. To read the board (Status/Priority/
+  Size) via MCP, the server must be configured with the `projects` toolset
+  enabled. Recommended for Pastel: `context,repos,issues,pull_requests,
+  projects,labels` (+ `actions` if you triage CI). Enabling toolsets is
+  harness-specific — see the [github-mcp-server docs](https://github.com/github/github-mcp-server);
+  the exact mechanism is out of scope here.
+- **MCP tool cheat-sheet** (current consolidated names; older names are kept
+  as aliases): `issue_read` (get / get_comments / get_sub_issues / get_parent),
+  `issue_write`, `add_issue_comment`, `sub_issue_write`, `pull_request_read`
+  (get / get_diff / get_files / get_reviews / get_review_comments),
+  `create_pull_request`, `merge_pull_request`, `projects_get` / `projects_list`
+  (board items + fields), `get_file_contents`, `search_code`, `create_branch`,
+  `push_files`, `get_me`. Full mapping: [`plans/pm-guidelines.md`](plans/pm-guidelines.md).
+- **`gh` fallback.** If the `projects` toolset isn't enabled, read board data
+  with `gh project item-list 3 --owner JessicaKagan --format json`; use
+  `gh api graphql` for board queries. `gh issue view <N> --comments` is the
+  fallback for a full thread.
+- **If a lookup fails (MCP or `gh`): stop and ask the human.** Never fabricate
+  issue content and never fall back to a web fetch.
+- **If the repo ever goes public, delete this subsection** — the private-repo
+  access rule exists because the repo is private; the issue-as-source-of-truth
+  conventions above remain.
