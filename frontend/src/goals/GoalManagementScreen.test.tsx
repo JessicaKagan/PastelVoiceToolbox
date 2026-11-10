@@ -117,6 +117,41 @@ describe('GoalManagementScreen', () => {
         );
     });
 
+    it('preserves a darker resonance direction on save', async () => {
+        mockListGoals.mockResolvedValue([
+            {
+                id: 3,
+                name: 'Lower resonance',
+                composition: { strategy: 'weighted_sum' },
+                status: 'active',
+                baseline_session_id: null,
+                components: [
+                    {
+                        id: 3,
+                        goal_type: 'resonance_trend',
+                        config: { direction: 'darker' },
+                        weight: 1,
+                    },
+                ],
+            },
+        ]);
+        const user = userEvent.setup();
+        renderGoals();
+
+        await screen.findByText('Lower resonance');
+        // The editor surfaces the existing darker direction (issue #59).
+        expect(screen.getByLabelText('Direction')).toHaveValue('darker');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        await waitFor(() =>
+            expect(mockUpdateGoalComponent).toHaveBeenCalledWith(3, 3, {
+                goal_type: 'resonance_trend',
+                config: { direction: 'darker' },
+                weight: 1,
+            }),
+        );
+    });
+
     it('removes a component', async () => {
         const user = userEvent.setup();
         renderGoals();
