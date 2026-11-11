@@ -78,7 +78,7 @@ The `zone` shape is implemented ([`shapes.py`](backend/src/voice_toolbox/goals/s
 
 - [`frontend/src/onboarding/GoalWizard.tsx`](frontend/src/onboarding/GoalWizard.tsx): `androgyny` direction (type, `DIRECTIONS`, `DIRECTION_NAMES`, `needsF0`, F0-zone default reset, `buildGoal` → 3 `zone_target` components + `all_required`).
 - [`frontend/src/goals/GoalManagementScreen.tsx`](frontend/src/goals/GoalManagementScreen.tsx): screen-only; imports `ComponentEditor` from `./editors`.
-- New [`frontend/src/goals/editors/`](frontend/src/goals/editors/): `useComponentEditor.ts`, `WeightField.tsx`, `EditorActions.tsx`, `F0ComponentEditor.tsx`, `ResonanceComponentEditor.tsx`, `ZoneComponentEditor.tsx`, `index.ts` (registry + dispatch).
+- New [`frontend/src/goals/editors/`](frontend/src/goals/editors/): `useComponentEditor.ts`, `WeightField.tsx`, `EditorActions.tsx`, `F0ComponentEditor.tsx`, `ResonanceComponentEditor.tsx`, `ZoneComponentEditor.tsx`, `index.tsx` (registry + dispatch — `.tsx` because the dispatch renders JSX).
 - [`frontend/src/api/goals.ts`](frontend/src/api/goals.ts): no change (`config` is `Record<string, unknown>`; `composition` is `{ strategy: string }`).
 
 ### 4.3 Data / migration
