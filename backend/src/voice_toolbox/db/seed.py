@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from voice_toolbox.db.models import GoalType, Stimulus
 from voice_toolbox.stimuli import STIMULUS_SET_V1
 
-# v1 goal types. The `zone` shape is a registered capability but no zone
-# goal type is seeded in v1 (M2 ticket §7.1).
+# v1 goal types. The `zone` shape backs the `zone_target` type (issue #9);
+# before that, no zone goal type was seeded (M2 ticket §7.1).
 GOAL_TYPES = [
     {
         "name": "f0_target",
@@ -55,6 +55,30 @@ GOAL_TYPES = [
                     "default": "brighter",
                 },
             },
+        },
+    },
+    {
+        # Converge to a perceptual middle (androgyny goal, issue #9). The
+        # feature is chosen per component via config; this list is descriptive.
+        "name": "zone_target",
+        "progress_shape": "zone",
+        "required_features": ["f0_mean_sustained", "f2_a", "f0_sd_speech"],
+        "config_schema": {
+            "type": "object",
+            "properties": {
+                "feature_id": {
+                    "type": "string",
+                    "enum": ["f0_mean_sustained", "f2_a", "f0_sd_speech"],
+                },
+                "target_zone": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 2,
+                    "maxItems": 2,
+                },
+                "decay_hz": {"type": "number", "default": 50.0},
+            },
+            "required": ["feature_id", "target_zone"],
         },
     },
 ]

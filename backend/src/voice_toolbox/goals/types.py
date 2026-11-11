@@ -63,8 +63,26 @@ def _make_zone(feature_id: str) -> ProgressFunction:
     return progress_function
 
 
-# v1 goal types. The `zone` shape is implemented but no zone goal type is
-# registered in v1 (M2 ticket §7.1).
+def _make_zone_from_config() -> ProgressFunction:
+    """Zone progress bound to ``config["feature_id"]`` (issue #9).
+
+    The generic ``zone_target`` type targets a feature chosen per component,
+    so the feature comes from the component config instead of being bound at
+    registration like the other types' helpers.
+    """
+
+    def progress_function(
+        config: dict,
+        feature_vectors: list[FeatureVector],
+        baseline_feature_vectors: list[FeatureVector] | None,
+    ) -> float:
+        return shapes.zone(config["feature_id"], config, feature_vectors)
+
+    return progress_function
+
+
+# v1 goal types. The `zone` shape backs the `zone_target` goal type (issue #9);
+# before that, no zone goal type was registered (M2 ticket §7.1).
 GOAL_TYPES: dict[str, GoalType] = {
     # f0_target measures sustained /a/ pitch (f0_mean_sustained), matching the
     # M3 session protocol (×3 /a/ trials). M2 originally used f0_mean_speech
@@ -119,6 +137,34 @@ GOAL_TYPES: dict[str, GoalType] = {
             },
         },
         progress_function=_make_trend("f2_a"),
+    ),
+    # zone_target converges a feature to a perceptual middle (androgyny goal,
+    # issue #9). The feature is chosen per component via config["feature_id"],
+    # so any future zone goal (e.g., intensity zone) reuses this type;
+    # required_features is descriptive metadata (the union of the v1 zone
+    # features) — scoring reads the feature from config.
+    "zone_target": GoalType(
+        name="zone_target",
+        progress_shape="zone",
+        required_features=["f0_mean_sustained", "f2_a", "f0_sd_speech"],
+        config_schema={
+            "type": "object",
+            "properties": {
+                "feature_id": {
+                    "type": "string",
+                    "enum": ["f0_mean_sustained", "f2_a", "f0_sd_speech"],
+                },
+                "target_zone": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 2,
+                    "maxItems": 2,
+                },
+                "decay_hz": {"type": "number", "default": 50.0},
+            },
+            "required": ["feature_id", "target_zone"],
+        },
+        progress_function=_make_zone_from_config(),
     ),
 }
 
