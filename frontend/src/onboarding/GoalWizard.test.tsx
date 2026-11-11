@@ -169,6 +169,43 @@ describe('GoalWizard', () => {
         });
     });
 
+    it('creates an all_required zone goal with three components for "androgynous voice"', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = renderWizard();
+
+        await user.click(screen.getByRole('button', { name: /^androgynous voice/i }));
+
+        // The F0 zone form resets to the middle default for androgyny.
+        expect(screen.getByLabelText('Min (Hz)')).toHaveValue(150);
+        expect(screen.getByLabelText('Max (Hz)')).toHaveValue(190);
+
+        await user.click(screen.getByRole('button', { name: /create goal/i }));
+
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(mockCreateGoal).toHaveBeenCalledTimes(1);
+        expect(mockCreateGoal).toHaveBeenCalledWith({
+            name: 'Androgynous voice',
+            composition: { strategy: 'all_required' },
+            components: [
+                {
+                    goal_type: 'zone_target',
+                    config: { feature_id: 'f0_mean_sustained', target_zone: [150, 190] },
+                    weight: 1,
+                },
+                {
+                    goal_type: 'zone_target',
+                    config: { feature_id: 'f2_a', target_zone: [1100, 1500] },
+                    weight: 1,
+                },
+                {
+                    goal_type: 'zone_target',
+                    config: { feature_id: 'f0_sd_speech', target_zone: [20, 40] },
+                    weight: 1,
+                },
+            ],
+        });
+    });
+
     it('does not create a goal before a direction is chosen', async () => {
         const user = userEvent.setup();
         renderWizard();

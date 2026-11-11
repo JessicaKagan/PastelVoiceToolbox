@@ -152,6 +152,45 @@ describe('GoalManagementScreen', () => {
         );
     });
 
+    it('updates a zone_target component via PATCH, preserving the feature', async () => {
+        mockListGoals.mockResolvedValue([
+            {
+                id: 4,
+                name: 'Androgynous voice',
+                composition: { strategy: 'all_required' },
+                status: 'active',
+                baseline_session_id: null,
+                components: [
+                    {
+                        id: 4,
+                        goal_type: 'zone_target',
+                        config: { feature_id: 'f2_a', target_zone: [1100, 1500] },
+                        weight: 1,
+                    },
+                ],
+            },
+        ]);
+        const user = userEvent.setup();
+        renderGoals();
+
+        await screen.findByText('Androgynous voice');
+        // A single-component fixture avoids getByLabelText ambiguity — a real
+        // androgyny goal renders three zone_target editors (spec note).
+        const minInput = screen.getByLabelText('Zone min');
+        await user.clear(minInput);
+        await user.type(minInput, '1200');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        await waitFor(() =>
+            expect(mockUpdateGoalComponent).toHaveBeenCalledWith(4, 4, {
+                goal_type: 'zone_target',
+                // feature_id is preserved; only the range and weight change.
+                config: { feature_id: 'f2_a', target_zone: [1200, 1500] },
+                weight: 1,
+            }),
+        );
+    });
+
     it('removes a component', async () => {
         const user = userEvent.setup();
         renderGoals();
