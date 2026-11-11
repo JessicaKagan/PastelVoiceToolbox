@@ -4,8 +4,7 @@
 // ------------
 // - Each component editor repeats the same lifecycle: React Hook Form setup,
 //   submit -> PATCH payload mapping, and a goal_type/config/weight shape. This
-//   hook is that lifecycle in one place — the Angular equivalent of a form
-//   factory (FormBuilder + a submit helper). Each editor supplies its own
+//   hook is that lifecycle in one place. Each editor supplies its own
 //   zodResolver (its concrete schema), defaults, and config builder; the hook
 //   infers TInput/TOutput from the resolver.
 // - `weight` is part of every editor schema, so the hook extracts it from the

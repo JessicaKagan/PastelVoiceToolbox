@@ -1,8 +1,7 @@
 // Goal-component editor dispatch (issue #9 refactor).
 //
 // The screen renders the editor registered for a component's goal_type,
-// selected at runtime from the registry map (the Angular `*ngComponentOutlet`
-// keyed-component pattern), or an unsupported-type message.
+// selected at runtime from the registry map, or an unsupported-type message.
 
 import { COMPONENT_EDITORS } from './registry';
 import type { EditorProps } from './useComponentEditor';
