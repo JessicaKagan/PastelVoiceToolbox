@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from voice_toolbox.db.models import Goal, GoalComponent
 from voice_toolbox.goals.composition import all_required, any_component, weighted_sum
+from voice_toolbox.goals.progress import compute_progress
 from voice_toolbox.goals.shapes import directional, trend, zone
 from voice_toolbox.goals.types import get_goal_type
 from voice_toolbox.models import FeatureVector
@@ -121,6 +123,52 @@ class TestZone:
     def test_missing_feature_scores_zero(self):
         assert zone("f0", self.config, [_vector({})]) == 0.0
 
+    def test_resonance_zone(self):
+        # The androgyny goal (issue #9) zones F2 against a perceptual middle.
+        config = {"target_zone": [1100, 1500], "decay_hz": 50.0}
+        assert zone("f2_a", config, [_vector({"f2_a": 1300.0})]) == 1.0
+        assert zone("f2_a", config, [_vector({"f2_a": 1525.0})]) == pytest.approx(0.5)
+
+    def test_variability_zone(self):
+        # Androgyny also zones pitch variability (F0 SD over the sentence).
+        config = {"target_zone": [20, 40], "decay_hz": 10.0}
+        assert zone("f0_sd_speech", config, [_vector({"f0_sd_speech": 30.0})]) == 1.0
+        # 5 past the upper edge (45) → 1 - 5/10 = 0.5
+        assert zone("f0_sd_speech", config, [_vector({"f0_sd_speech": 45.0})]) == pytest.approx(0.5)
+
+
+class TestZoneTarget:
+    """zone_target goal type (issue #9): config-driven zone scoring."""
+
+    def test_registry_advertises_zone_shape(self):
+        assert get_goal_type("zone_target").progress_shape == "zone"
+
+    def test_config_schema(self):
+        schema = get_goal_type("zone_target").config_schema
+        assert schema["properties"]["feature_id"]["enum"] == [
+            "f0_mean_sustained",
+            "f2_a",
+            "f0_sd_speech",
+        ]
+        assert schema["properties"]["decay_hz"]["default"] == 50.0
+        assert schema["required"] == ["feature_id", "target_zone"]
+
+    def test_scores_feature_from_config(self):
+        progress_function = get_goal_type("zone_target").progress_function
+        config = {"feature_id": "f2_a", "target_zone": [1100, 1500]}
+        assert progress_function(config, [_vector({"f2_a": 1300.0})], None) == 1.0
+
+    def test_outside_decays(self):
+        progress_function = get_goal_type("zone_target").progress_function
+        config = {"feature_id": "f0_sd_speech", "target_zone": [20, 40], "decay_hz": 10.0}
+        # 5 past the upper edge (45) → 1 - 5/10 = 0.5
+        assert progress_function(config, [_vector({"f0_sd_speech": 45.0})], None) == pytest.approx(0.5)
+
+    def test_missing_feature_scores_zero(self):
+        progress_function = get_goal_type("zone_target").progress_function
+        config = {"feature_id": "f0_sd_speech", "target_zone": [20, 40]}
+        assert progress_function(config, [_vector({})], None) == 0.0
+
 
 class TestComposition:
     """Composition strategies: weighted_sum, all_required, any."""
@@ -136,3 +184,47 @@ class TestComposition:
 
     def test_any_takes_max(self):
         assert any_component([0.8, 0.5], [0.6, 0.4]) == pytest.approx(0.8)
+
+
+class TestComputeProgressZoneGoal:
+    """Androgyny goal (issue #9): all_required over three zone components."""
+
+    @staticmethod
+    def _androgyny_goal() -> Goal:
+        return Goal(
+            name="Androgynous voice",
+            composition={"strategy": "all_required"},
+            components=[
+                GoalComponent(
+                    goal_type="zone_target",
+                    config={"feature_id": "f0_mean_sustained", "target_zone": [150, 190]},
+                    weight=1,
+                ),
+                GoalComponent(
+                    goal_type="zone_target",
+                    config={"feature_id": "f2_a", "target_zone": [1100, 1500]},
+                    weight=1,
+                ),
+                GoalComponent(
+                    goal_type="zone_target",
+                    config={"feature_id": "f0_sd_speech", "target_zone": [20, 40]},
+                    weight=1,
+                ),
+            ],
+        )
+
+    def test_overall_is_min_of_component_scores(self):
+        vector = _vector(
+            {"f0_mean_sustained": 170.0, "f2_a": 1300.0, "f0_sd_speech": 45.0}
+        )
+        result = compute_progress(self._androgyny_goal(), [vector])
+        # f0 and f2 inside their zones → 1.0; variability 45 vs zone [20, 40]
+        # (decay 50) → 1 - 5/50 = 0.9; all_required takes the min → 0.9.
+        assert result["overall"] == pytest.approx(0.9)
+
+    def test_missing_component_feature_scores_zero_overall(self):
+        # A vector without f2_a: the resonance component scores 0.0, and
+        # all_required means the whole androgyny goal reads 0.0.
+        vector = _vector({"f0_mean_sustained": 170.0, "f0_sd_speech": 30.0})
+        result = compute_progress(self._androgyny_goal(), [vector])
+        assert result["overall"] == 0.0

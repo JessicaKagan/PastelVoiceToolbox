@@ -109,6 +109,76 @@ class TestGoalCRUD:
         config = fetched.json()["components"][0]["config"]
         assert config["direction"] == "darker"
 
+    def test_create_goal_with_zone_target(self, client, auth_headers):
+        # Zone component (issue #9): feature_id + target_zone round-trip
+        # through the JSONB config.
+        headers = auth_headers()
+        response = client.post(
+            "/api/goals",
+            headers=headers,
+            json={
+                "name": "zone goal",
+                "composition": {"strategy": "weighted_sum"},
+                "components": [
+                    {
+                        "goal_type": "zone_target",
+                        "config": {"feature_id": "f2_a", "target_zone": [1100, 1500]},
+                        "weight": 1.0,
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 201
+        goal_id = response.json()["id"]
+        fetched = client.get(f"/api/goals/{goal_id}", headers=headers)
+        assert fetched.status_code == 200
+        config = fetched.json()["components"][0]["config"]
+        assert config["feature_id"] == "f2_a"
+        assert config["target_zone"] == [1100, 1500]
+
+    def test_create_goal_with_all_required_zone_components(self, client, auth_headers):
+        # Androgyny goal (issue #9): three zone_target components combined with
+        # all_required composition, exactly as the wizard builds it.
+        headers = auth_headers()
+        response = client.post(
+            "/api/goals",
+            headers=headers,
+            json={
+                "name": "Androgynous voice",
+                "composition": {"strategy": "all_required"},
+                "components": [
+                    {
+                        "goal_type": "zone_target",
+                        "config": {"feature_id": "f0_mean_sustained", "target_zone": [150, 190]},
+                        "weight": 1.0,
+                    },
+                    {
+                        "goal_type": "zone_target",
+                        "config": {"feature_id": "f2_a", "target_zone": [1100, 1500]},
+                        "weight": 1.0,
+                    },
+                    {
+                        "goal_type": "zone_target",
+                        "config": {"feature_id": "f0_sd_speech", "target_zone": [20, 40]},
+                        "weight": 1.0,
+                    },
+                ],
+            },
+        )
+        assert response.status_code == 201
+        body = response.json()
+        assert body["composition"] == {"strategy": "all_required"}
+        assert len(body["components"]) == 3
+        goal_id = body["id"]
+        fetched = client.get(f"/api/goals/{goal_id}", headers=headers)
+        assert fetched.status_code == 200
+        configs = [component["config"] for component in fetched.json()["components"]]
+        assert {config["feature_id"] for config in configs} == {
+            "f0_mean_sustained",
+            "f2_a",
+            "f0_sd_speech",
+        }
+
 
 class TestComponents:
     def test_add_component(self, client, auth_headers):
