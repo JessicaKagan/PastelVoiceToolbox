@@ -9,6 +9,9 @@
 //   and RHF form; the dispatch is a registry lookup on `goal_type` (issue #9
 //   refactor). This screen is deliberately thin: queries, mutations, layout.
 // - Mutations invalidate the `goals` query so the list reflects edits.
+// - Individual component editors were originally included inline here. 
+//   Issue #9 migrates them into separate editor components with a shared registry,
+//   shared UI elements, and shared form hooks.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
