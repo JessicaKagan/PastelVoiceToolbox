@@ -122,6 +122,43 @@ class TestAnalysis:
         final = client.get(f"/api/sessions/{session_id}", headers=headers)
         assert final.json()["status"] == "analyzed"
 
+    def test_analyze_failure_is_logged(
+        self, client, auth_headers, sine_wav, caplog, monkeypatch
+    ):
+        """Issue #39: a failed analysis logs the exception before marking failed.
+
+        The worker catches the exception internally, so neither RQ's nor
+        Starlette's failure logging sees it — the explicit logger.exception in
+        run_analysis is the only record. Assert it fires and the session is
+        still marked failed.
+        """
+        import voice_toolbox.workers.analysis as analysis_module
+
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        _upload_trial(client, headers, session_id, _first_stimulus_id(), sine_wav(200.0))
+
+        def _boom(*args, **kwargs):
+            raise RuntimeError("synthetic analysis failure")
+
+        monkeypatch.setattr(analysis_module, "analyze_recording", _boom)
+
+        with caplog.at_level("ERROR", logger="voice_toolbox.workers.analysis"):
+            response = client.post(f"/api/sessions/{session_id}/analyze", headers=headers)
+            assert response.status_code == 200
+
+        final = client.get(f"/api/sessions/{session_id}", headers=headers)
+        assert final.json()["status"] == "failed"
+
+        records = [
+            r
+            for r in caplog.records
+            if r.name == "voice_toolbox.workers.analysis" and r.levelname == "ERROR"
+        ]
+        assert records, "expected an ERROR log record from the analysis worker"
+        assert "Analysis failed" in records[0].getMessage()
+        assert str(session_id) in records[0].getMessage()
+
 
 class TestReport:
     def test_report_contains_features(self, client, auth_headers, sine_wav):

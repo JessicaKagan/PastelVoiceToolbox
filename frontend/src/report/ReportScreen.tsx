@@ -118,6 +118,37 @@ export function ReportScreen() {
     }
 
     const report = reportQuery.data;
+    // Issue #39: a failed analysis has no measurements to show — surface a
+    // clear failure state instead of empty Quality/Measurements/Contour cards.
+    if (report.status === 'failed') {
+        return (
+            <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-4">
+                <div className="flex items-center justify-between">
+                    <div>
+                        <h1 className="text-2xl font-semibold">Session report</h1>
+                        <p className="text-sm text-muted-foreground">
+                            Session #{report.user_session_number} · {report.status}
+                        </p>
+                    </div>
+                    <Button asChild variant="outline">
+                        <Link to="/dashboard">Back to dashboard</Link>
+                    </Button>
+                </div>
+                <Card data-testid="report-failed" className="border-destructive">
+                    <CardHeader>
+                        <CardTitle>Analysis failed</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-destructive">
+                            This session's analysis didn't complete. Please start a new session
+                            and try again.
+                        </p>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+
     // Soft-deleted recordings (M5 §5.4) are excluded from the session medians.
     const activeRecordings = report.recordings.filter(
         (recording) => !deletedIds.has(recording.id),

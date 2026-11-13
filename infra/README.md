@@ -393,6 +393,25 @@ the app becomes live.
 
 ---
 
+## Reading analysis-failure logs (issue #39)
+
+When a session's analysis fails, the worker logs the full exception (via
+`logger.exception` in `run_analysis`) **before** marking the session `failed`.
+On App Platform that record lands in the **worker** component's captured
+stderr. To read it:
+
+- **Console:** App → **worker** component → **Logs** tab (filter for
+  `Analysis failed`).
+- **CLI:** `doctl apps logs <app-id> worker --type run` (add
+  `--deployment <id>` if current-deployment logs return nothing).
+
+The log line includes the session id, so you can correlate a failed session
+(its `status` is `failed` via `GET /sessions/{id}`) with its traceback. For the
+local (non-DO) equivalent, see the "Reading analysis-failure logs" section in
+[`backend/README.md`](../backend/README.md).
+
+---
+
 ## What this runbook does NOT cover
 
 - A custom domain (`allowed_origins`, the M6 `og:image` URL, and the app
