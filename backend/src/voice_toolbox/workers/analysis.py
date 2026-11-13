@@ -12,6 +12,7 @@ set session status.
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from collections import defaultdict
 from pathlib import Path
@@ -26,6 +27,8 @@ from voice_toolbox.models import Stimulus as M1Stimulus
 from voice_toolbox.pipeline import analyze_recording
 from voice_toolbox.stimuli import STIMULUS_SET_V1
 from voice_toolbox.storage import get_storage
+
+logger = logging.getLogger(__name__)
 
 
 def _to_m1_stimulus(db_stimulus) -> M1Stimulus:
@@ -189,6 +192,13 @@ def run_analysis(session_id: int) -> None:
         db.commit()
         _delete_audio_if_not_opted_in(session, storage)
     except Exception:
+        # Issue #39: log the full traceback BEFORE marking the session failed.
+        # Without this, the exception is swallowed silently (the session flips
+        # to "failed" with no record) — and because run_analysis catches it
+        # internally, neither RQ's nor Starlette's built-in failure logging
+        # ever sees it. The record goes to stderr of whichever process runs
+        # the analysis (uvicorn in-process, or the RQ worker).
+        logger.exception("Analysis failed for session %s", session_id)
         db.rollback()
         # Mark failed in a fresh transaction (the original may be dirty).
         db2 = SessionLocal()
