@@ -164,6 +164,26 @@ describe('ReportScreen', () => {
         expect(within(contourCard).queryByTestId('line-chart')).not.toBeInTheDocument();
     });
 
+    it('shows a failure state and suppresses empty cards when analysis failed', async () => {
+        // Issue #39: a failed session has no measurements — show a clear
+        // failure card instead of empty Quality/Measurements/Contour cards.
+        mockGetReport.mockResolvedValue({
+            session_id: 1,
+            user_session_number: 1,
+            status: 'failed',
+            recordings: [],
+        });
+
+        renderReport();
+
+        expect(await screen.findByTestId('report-failed')).toBeInTheDocument();
+        expect(screen.getByText(/analysis didn't complete/i)).toBeInTheDocument();
+        // The empty measurement cards are suppressed.
+        expect(screen.queryByTestId('report-quality')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('report-measurements')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('report-contour')).not.toBeInTheDocument();
+    });
+
     it('soft-deletes a trial and offers undo', async () => {
         const user = userEvent.setup();
         renderReport();
