@@ -153,6 +153,31 @@ is identical either way. To run the worker separately:
 python -m voice_toolbox.workers.rq_worker
 ```
 
+### Reading analysis-failure logs (issue #39)
+
+When analysis of a session fails, `run_analysis`
+(`voice_toolbox/workers/analysis.py`) logs the full exception **before**
+marking the session `failed`. The record goes to **stderr of whichever process
+runs the analysis**:
+
+- **In-process path (dev default, no Redis):** the uvicorn terminal you started
+  with `uvicorn voice_toolbox.api.app:app --reload`.
+- **RQ worker path:** the terminal running
+  `python -m voice_toolbox.workers.rq_worker`.
+
+The log line looks like:
+
+```
+ERROR    voice_toolbox.workers.analysis:analysis.py:... Analysis failed for session 42
+Traceback (most recent call last):
+  ...
+```
+
+The session's `status` is `failed` (visible via `GET /sessions/{id}`), so you
+can correlate a failed session id with its traceback in the terminal. On the
+hosted DO App Platform instance, the same record appears in the **worker**
+component's logs — see [`infra/README.md`](../infra/README.md).
+
 ## Package layout
 
 ```
