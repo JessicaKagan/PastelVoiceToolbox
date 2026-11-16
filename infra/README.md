@@ -410,6 +410,14 @@ The log line includes the session id, so you can correlate a failed session
 local (non-DO) equivalent, see the "Reading analysis-failure logs" section in
 [`backend/README.md`](../backend/README.md).
 
+### Scheduled purge sweep (issue #33)
+
+The **worker** component also runs a periodic purge sweep (APScheduler) that
+removes soft-deleted recordings past the 15-minute grace period every
+`VOICE_TOOLBOX_PURGE_SWEEP_INTERVAL_MINUTES` minutes (default 5). It runs in
+the same process as the RQ worker, so no extra component is needed; its logs
+appear in the worker component's logs alongside the analysis worker's.
+
 ---
 
 ## What this runbook does NOT cover
