@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     # matches a local Redis; DO Managed Redis URL in production.
     redis_url: str = "redis://localhost:6379/0"
 
+    # Scheduled purge sweep (issue #33): how often the RQ worker sweeps
+    # soft-deleted recordings past the grace period. Default 5 min keeps the
+    # purge within ~20 min of deletion (grace is 15 min).
+    purge_sweep_interval_minutes: int = 5
+
     # Encryption (M5 ticket §4.1). AES-256-GCM key for raw audio at rest.
     # Any-length secret; hashed to 32 bytes at use. Dev default for local
     # development — production MUST override via VOICE_TOOLBOX_ENCRYPTION_KEY

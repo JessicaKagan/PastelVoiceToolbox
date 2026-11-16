@@ -153,6 +153,26 @@ is identical either way. To run the worker separately:
 python -m voice_toolbox.workers.rq_worker
 ```
 
+### Scheduled purge sweep (issue #33)
+
+Soft-deleted recordings (M5 §4.3) are purged (audio object + row) after a
+15-minute grace period. The RQ worker runs a periodic sweep via APScheduler
+(`voice_toolbox/workers/purge.py` + `rq_worker.py`) every
+`VOICE_TOOLBOX_PURGE_SWEEP_INTERVAL_MINUTES` minutes (default 5), so expired
+recordings are purged even when never accessed again. The API also purges
+lazily on access as defense-in-depth, so dev-without-worker still purges
+accessed data.
+
+**Running the sweep in dev:** the sweep runs inside the worker process, so
+start the worker to enable it locally:
+
+```bash
+python -m voice_toolbox.workers.rq_worker
+```
+
+Without the worker, the lazy purge still removes expired recordings whenever a
+recording-touching endpoint is hit (report/contour/delete/undelete).
+
 ### Reading analysis-failure logs (issue #39)
 
 When analysis of a session fails, `run_analysis`

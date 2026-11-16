@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import tempfile
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -33,40 +33,16 @@ from voice_toolbox.db.models import Stimulus, User
 from voice_toolbox.features.pitch import DEFAULT_PITCH_PARAMS
 from voice_toolbox.storage import get_storage
 from voice_toolbox.workers.analysis import run_analysis
+from voice_toolbox.workers.purge import purge_expired_recordings
 from voice_toolbox.workers.queue import enqueue_analysis
 
 router = APIRouter(tags=["sessions"])
 
 ALLOWED_EXTENSIONS = {".wav", ".flac"}
 
-# Soft-delete grace period (M5 ticket §4.3): recordings can be undeleted
-# within this window; after it they are purged (audio object + row).
-SOFT_DELETE_GRACE_MINUTES = 15
-
-
 def _now_utc_naive() -> datetime:
     """Naive-UTC now, matching the DB's naive-UTC timestamp convention."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
-def _purge_expired_recordings(db: Session) -> None:
-    """Purge soft-deleted recordings past the grace period (M5 ticket §4.3).
-
-    Lazy sweep, called on recording-touching endpoints: removes the audio
-    object and the row (cascading to the feature vector). Younger deletions
-    keep their audio so the undo window works.
-    """
-    cutoff = _now_utc_naive() - timedelta(minutes=SOFT_DELETE_GRACE_MINUTES)
-    expired = (
-        db.query(Recording)
-        .filter(Recording.deleted_at.is_not(None), Recording.deleted_at < cutoff)
-        .all()
-    )
-    for recording in expired:
-        get_storage().delete(recording.audio_ref)
-        db.delete(recording)
-    if expired:
-        db.commit()
 
 
 def _transcode_to_flac(data: bytes) -> bytes:
@@ -261,7 +237,7 @@ def get_report(
 
     Soft-deleted recordings are excluded (M5 ticket §4.3).
     """
-    _purge_expired_recordings(db)
+    purge_expired_recordings(db)
     session = _get_owned_session(session_id, current_user, db)
     recordings = []
     for recording in session.recordings:
@@ -338,7 +314,7 @@ def get_contour(
     Ownership is enforced on the session; the recording must belong to it.
     Soft-deleted recordings 404 (M5 ticket §4.3).
     """
-    _purge_expired_recordings(db)
+    purge_expired_recordings(db)
     session = _get_owned_session(session_id, current_user, db)
     recording = (
         db.query(Recording)
@@ -376,7 +352,7 @@ def delete_recording(
     The row and audio stay until the grace period elapses, so the user can
     undelete. Ownership via join.
     """
-    _purge_expired_recordings(db)
+    purge_expired_recordings(db)
     recording = (
         db.query(Recording)
         .join(VoiceSession, Recording.session_id == VoiceSession.id)
@@ -402,7 +378,7 @@ def undelete_recording(
 
     Past the grace period the recording is purged, so undelete 404s.
     """
-    _purge_expired_recordings(db)
+    purge_expired_recordings(db)
     recording = (
         db.query(Recording)
         .join(VoiceSession, Recording.session_id == VoiceSession.id)
