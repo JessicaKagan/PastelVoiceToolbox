@@ -221,8 +221,9 @@ refresh/logout) are not rate limited (deferred follow-up).
 Counters live in Redis (Valkey in prod) via `VOICE_TOOLBOX_REDIS_URL` — no
 infra change. When Redis is unreachable (dev without Redis, tests) the
 middleware falls back to an **in-memory store** (per-process, mirroring the
-`enqueue_analysis` fallback), so dev/tests behave identically. Limits are
-configurable via `VOICE_TOOLBOX_RATE_LIMIT_*` (see `.env.example`); set
+`enqueue_analysis` fallback) and enters a short cooldown so the fallback stays
+fast — dev/tests behave identically. Limits are configurable via
+`VOICE_TOOLBOX_RATE_LIMIT_*` (see `.env.example`); set
 `VOICE_TOOLBOX_RATE_LIMIT_ENABLED=false` to disable.
 
 ## Package layout

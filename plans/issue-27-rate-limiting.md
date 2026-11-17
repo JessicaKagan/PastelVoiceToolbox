@@ -53,9 +53,10 @@ Response headers are added by wrapping `send` to intercept the `http.response.st
 
 Two public pieces:
 
-- `RateLimitStore` — the counter backend. `check(bucket, user_id, limit, window_seconds) -> RateLimitResult(allowed, remaining, reset_epoch)`. Tries Redis first; on `redis.exceptions.RedisError` falls back to the in-memory dict (per-process, documented — same contract as `enqueue_analysis`). Exposes `reset()` for tests.
-  - **Redis path:** `INCR rate:{bucket}:{user_id}`; if the result is `1`, `EXPIRE` the key to `window_seconds`; `remaining = max(0, limit - count)`; `reset_epoch = now + TTL` (read back via `TTL` so the header reflects the real expiry).
+- `RateLimitStore` — the counter backend. `check(bucket, user_id, limit, window_seconds) -> RateLimitResult(allowed, remaining, reset_epoch)`. Tries Redis first; on `RedisError` falls back to the in-memory dict (per-process, documented — same contract as `enqueue_analysis`) and enters a **cooldown** (`_REDIS_DOWN_COOLDOWN_SECONDS = 60`) so the fallback stays fast. Exposes `reset()` for tests.
+  - **Redis path:** `INCR rate:{bucket}:{user_id}`; if the result is `1`, `EXPIRE` the key to `window_seconds`; `remaining = max(0, limit - count)`; `reset_epoch = now + TTL` (read back via `TTL` so the header reflects the real expiry). The connection uses a short `socket_connect_timeout` (0.5 s) so a filtered/hanging port fails fast.
   - **Memory path:** `dict[key -> (count, window_start_epoch)]` guarded by a `threading.Lock`; on check, if `now - window_start >= window`, reset the count to 0 and restart the window; `reset_epoch = window_start + window`.
+  - **Cooldown rationale:** the middleware runs on every authenticated request, so without a cooldown a down Redis would stall each request on the connect timeout (and the in-memory fallback would be slow). The cooldown makes the fallback effectively free after the first failure (dev/tests); in production Redis is up from the start, so it never trips. This is a deliberate refinement over `enqueue_analysis` (which is called rarely and retries each time).
 - `RateLimitMiddleware` — the ASGI middleware. Reads `settings` **at request time** (so tests can monkeypatch limits), decodes the JWT via `decode_access_token` ([`security/auth.py`](../backend/src/voice_toolbox/security/auth.py:42)), and enforces buckets.
 
 ### D3 — Middleware flow

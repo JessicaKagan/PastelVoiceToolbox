@@ -21,6 +21,7 @@ import time
 from dataclasses import dataclass
 
 import redis
+from redis.exceptions import RedisError
 
 from voice_toolbox.config import settings
 from voice_toolbox.security.auth import decode_access_token
@@ -55,13 +56,21 @@ class RateLimitResult:
     reset_epoch: int  # unix seconds when the window resets
 
 
+# After a Redis failure, don't retry the connection for this long. This runs on
+# every authenticated request, so without a cooldown a down Redis would stall
+# each request on the connect timeout (and the in-memory fallback would be
+# slow). A cooldown makes the fallback effectively free after the first failure
+# (dev/tests); in production Redis is up from the start, so it never trips.
+_REDIS_DOWN_COOLDOWN_SECONDS = 60
+
+
 class RateLimitStore:
     """Fixed-window counter backend: Redis with an in-memory fallback.
 
     ``check`` tries Redis first; on any ``RedisError`` it falls back to the
-    in-memory dict (per-process — the same contract as ``enqueue_analysis``).
-    ``reset`` clears the in-memory counters (test seam; the Redis keys expire
-    on their own).
+    in-memory dict (per-process — the same contract as ``enqueue_analysis``)
+    and enters a short cooldown so the fallback stays fast. ``reset`` clears
+    the in-memory counters (test seam; the Redis keys expire on their own).
     """
 
     def __init__(self) -> None:
@@ -69,17 +78,29 @@ class RateLimitStore:
         # key -> (count, window_start_epoch)
         self._counters: dict[str, tuple[int, float]] = {}
         self._redis: redis.Redis | None = None
+        self._redis_down_until = 0.0
 
-    def _get_redis(self) -> redis.Redis:
-        """Return a cached Redis connection, recreated after a failure."""
+    def _get_redis(self) -> redis.Redis | None:
+        """Return a cached Redis connection, or None while in the cooldown.
+
+        A short connect timeout keeps the in-memory fallback fast: this runs on
+        every authenticated request, so a filtered/hanging port must not stall
+        the request while the connection attempt times out.
+        """
+        if time.time() < self._redis_down_until:
+            return None
         if self._redis is None:
-            self._redis = redis.Redis.from_url(settings.redis_url)
+            self._redis = redis.Redis.from_url(
+                settings.redis_url, socket_connect_timeout=0.5
+            )
         return self._redis
 
     def _check_redis(self, key: str, limit: int, window: int) -> RateLimitResult | None:
         """Atomic INCR + EXPIRE. Returns None on RedisError (caller falls back)."""
+        client = self._get_redis()
+        if client is None:
+            return None
         try:
-            client = self._get_redis()
             count = client.incr(key)
             if count == 1:
                 client.expire(key, window)
@@ -91,9 +112,11 @@ class RateLimitStore:
                 remaining=remaining,
                 reset_epoch=reset_epoch,
             )
-        except redis.exceptions.RedisError:
-            # Drop the cached connection so the next call reconnects.
+        except RedisError:
+            # Drop the cached connection and enter the cooldown so the next
+            # calls use the in-memory fallback without re-attempting Redis.
             self._redis = None
+            self._redis_down_until = time.time() + _REDIS_DOWN_COOLDOWN_SECONDS
             return None
 
     def _check_memory(self, key: str, limit: int, window: int) -> RateLimitResult:
