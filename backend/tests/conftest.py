@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from voice_toolbox.api.app import app  # noqa: E402
 from voice_toolbox.db.base import Base, SessionLocal, engine  # noqa: E402
 from voice_toolbox.db.seed import seed_reference_data  # noqa: E402
+from voice_toolbox.security.ratelimit import rate_limit_store  # noqa: E402
 
 SAMPLE_RATE = 44100
 
@@ -235,7 +236,12 @@ def _setup_database():
 
 @pytest.fixture()
 def client():
-    """TestClient with a clean database per test."""
+    """TestClient with a clean database per test.
+
+    The rate-limit store is reset too: it is a module-level singleton, and the
+    ``auth_headers`` fixture reuses the same email (hence the same user id), so
+    counts would otherwise accumulate across tests and trip the general bucket.
+    """
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
@@ -243,6 +249,7 @@ def client():
         seed_reference_data(db)
     finally:
         db.close()
+    rate_limit_store.reset()
     with TestClient(app) as test_client:
         yield test_client
 
