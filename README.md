@@ -92,10 +92,10 @@ npm install
 ```
 
 See the following READMEs for more details:
-* [Frontend](frontend\README.md)
-* [Backend](backend\README.md)
-* [E2E Testing](e2e\README.md)
-* [Deployment](infra\README.md)
+* [Frontend](frontend/README.md)
+* [Backend](backend/README.md)
+* [E2E Testing](e2e/README.md)
+* [Deployment](infra/README.md)
 
 ## Deployment (M7)
 
