@@ -70,5 +70,23 @@ class Settings(BaseSettings):
     # Uploads
     max_upload_bytes: int = 25 * 1024 * 1024  # 25 MB
 
+    # Rate limiting (issue #27). Two-layer per-user scheme: specific buckets on
+    # the expensive/abuse-prone routes (upload, analyze, session creation) plus
+    # a general catch-all as a backstop for aggregate abuse. Counters live in
+    # Redis (Valkey in prod) with an in-memory fallback for dev/tests.
+    rate_limit_enabled: bool = True
+    # Uploads: POST /sessions/{id}/recordings — 10 per 10 min.
+    rate_limit_upload_limit: int = 10
+    rate_limit_upload_window_seconds: int = 600
+    # Analyze: POST /sessions/{id}/analyze — 10 per 1 hour (CPU-bound).
+    rate_limit_analyze_limit: int = 10
+    rate_limit_analyze_window_seconds: int = 3600
+    # Sessions created: POST /sessions — 10 per 1 hour.
+    rate_limit_session_limit: int = 10
+    rate_limit_session_window_seconds: int = 3600
+    # General catch-all (all authenticated endpoints) — 600 per 1 hour.
+    rate_limit_requests_limit: int = 600
+    rate_limit_requests_window_seconds: int = 3600
+
 
 settings = Settings()
