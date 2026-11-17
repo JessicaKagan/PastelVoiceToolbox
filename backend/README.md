@@ -198,6 +198,33 @@ can correlate a failed session id with its traceback in the terminal. On the
 hosted DO App Platform instance, the same record appears in the **worker**
 component's logs — see [`infra/README.md`](../infra/README.md).
 
+## Rate limiting (issue #27)
+
+Authenticated requests are rate limited per user with a two-layer scheme:
+specific fixed-window buckets on the expensive/abuse-prone routes plus a
+general catch-all as a backstop for aggregate abuse. Enforced by a pure ASGI
+middleware (`voice_toolbox/security/ratelimit.py`).
+
+| Bucket | Route | Limit | Window |
+|---|---|---|---|
+| `upload` | `POST /sessions/{id}/recordings` | 10 | 10 min |
+| `analyze` | `POST /sessions/{id}/analyze` | 10 | 1 hour |
+| `session` | `POST /sessions` | 10 | 1 hour |
+| `requests` (general) | all authenticated endpoints | 600 | 1 hour |
+
+On exceed the API returns `429` with
+`{"detail": "Rate limit exceeded. Try again in N seconds."}` and the headers
+`Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
+`/api/health` and OPTIONS preflight are exempt; auth endpoints (register/login/
+refresh/logout) are not rate limited (deferred follow-up).
+
+Counters live in Redis (Valkey in prod) via `VOICE_TOOLBOX_REDIS_URL` — no
+infra change. When Redis is unreachable (dev without Redis, tests) the
+middleware falls back to an **in-memory store** (per-process, mirroring the
+`enqueue_analysis` fallback), so dev/tests behave identically. Limits are
+configurable via `VOICE_TOOLBOX_RATE_LIMIT_*` (see `.env.example`); set
+`VOICE_TOOLBOX_RATE_LIMIT_ENABLED=false` to disable.
+
 ## Package layout
 
 ```
