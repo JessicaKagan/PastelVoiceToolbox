@@ -84,11 +84,17 @@ def enqueue_analysis(session_id: int) -> bool:
     the caller can fall back to in-process execution (dev/tests).
     """
     global _redis, _redis_down_until
-    queue = _get_queue()
-    if queue is None:
+    connection = _get_connection()
+    if connection is None:
         return False
     try:
-        queue.enqueue(run_analysis, session_id, job_timeout=ANALYSIS_JOB_TIMEOUT)
+        # Establish the connection with a single bounded attempt BEFORE RQ's
+        # multi-operation enqueue, so a down Redis costs one connect timeout
+        # (~0.5s) instead of one per RQ operation.
+        connection.ping()
+        Queue(ANALYSIS_QUEUE_NAME, connection=connection).enqueue(
+            run_analysis, session_id, job_timeout=ANALYSIS_JOB_TIMEOUT
+        )
         return True
     except RedisError:
         # Drop the cached connection and enter the cooldown so subsequent
