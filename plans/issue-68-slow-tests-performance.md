@@ -27,12 +27,8 @@ test-duration logging so slow tests surface automatically.
 - **Test-duration logging (issue requirement):** add `--durations` to the
   pytest `addopts` in [`backend/pyproject.toml`](backend/pyproject.toml) so the
   slowest tests are reported on every run by default.
-- **Regression test** proving the fail-fast + cooldown behavior of
+- **Regression test** proving the fast-fail + cooldown behavior of
   `enqueue_analysis` when Redis is unreachable.
-- **Commit a trimmed perf-instrumentation script** (evolution of the temporary
-  `backend/validate_slow_tests.py`) as a dev tool under
-  `backend/scripts/bench_analysis.py`, so the fix and future measurement work
-  (e.g., Parselmouth caching) have a reproducible baseline.
 
 ### 2.2 Out of scope / deferred
 
@@ -72,6 +68,11 @@ same pattern `ratelimit.py` already ships:
   contract).
 - On `RedisError`: drop the cached connection, set `_redis_down_until`, return
   `False`.
+- `enqueue_analysis` pings the connection **before** RQ's multi-operation
+  enqueue, so a down Redis costs one bounded connect attempt instead of one
+  per RQ operation. Measured: ~0.5s against an explicit IP, ~1.0s against
+  `localhost` (dual-stack `::1` + `127.0.0.1`, each paying the timeout) — a
+  one-time cost per 60s cooldown window; repeat calls are instant.
 
 *Rejected:* sharing the rate limiter's store/connection — the store exposes
 INCR/EXPIRE semantics, not queueing, and coupling the queue (a worker concern)
@@ -86,11 +87,6 @@ in-process fallback runs [`run_analysis`](backend/src/voice_toolbox/workers/anal
 `[tool.pytest.ini_options]` → `addopts = "-q --durations=15"` (was `"-q"`).
 Satisfies the issue's requirement: slowest 15 tests are printed on every run.
 
-**Bench script.** Trim `backend/validate_slow_tests.py` → keep the Sound
-timing proxy, the API-flow timing section, and the enqueue timing; move to
-`backend/scripts/bench_analysis.py`; delete the temporary root file. It is a
-dev tool only — not collected by pytest.
-
 ## 4. Changes by area
 
 ### 4.1 Backend
@@ -100,10 +96,8 @@ dev tool only — not collected by pytest.
 - [`backend/pyproject.toml`](backend/pyproject.toml) — `--durations=15` in `addopts`.
 - [`backend/tests/test_queue.py`](backend/tests/test_queue.py) *(new)* — fast-fail
   and cooldown regression tests.
-- [`backend/scripts/bench_analysis.py`](backend/scripts/bench_analysis.py) *(new)* —
-  trimmed dev tool; delete `backend/validate_slow_tests.py`.
-- [`backend/README.md`](backend/README.md) — note the bench script and the
-  fast-fail behavior (README requires updating on architectural changes).
+- [`backend/README.md`](backend/README.md) — note the fast-fail behavior
+  (README requires updating on architectural changes).
 
 ### 4.2 Frontend
 
@@ -127,16 +121,16 @@ None.
 | Cooldown | Second test: after the first failure, a second call does not re-attempt a connection (assert connection-creation count via monkeypatched `_get_connection`). |
 | Regression | Full existing backend suite (`python -m pytest -q`) — 156 tests green; verify by timings that the formerly-slow tests (`test_contour`, `test_dashboard`, `test_ratelimit`, `test_deletion`, `test_purge_sweep`) dropped to < 1s each. |
 | Duration logging | Run the suite; confirm the durations table prints on every run. |
-| Bench script | `python scripts/bench_analysis.py` reproduces the pipeline/enqueue split from the diagnosis. |
 
 ## 7. Definition of done *(required)*
 
-- [ ] `enqueue_analysis` fails fast (< 1s) when Redis is unreachable; contract unchanged
+- [ ] `enqueue_analysis` fails fast when Redis is unreachable — bounded by the
+  0.5s connect timeout (≤ ~1s for `localhost`'s dual-stack resolution), and the
+  cooldown makes repeat calls instant; contract unchanged
 - [ ] Regression tests for fast-fail + cooldown in `tests/test_queue.py`
 - [ ] `--durations=15` in pytest `addopts`; durations table prints on every run
 - [ ] Full backend suite green; formerly-slow tests each < 1s (timings captured in the PR description)
-- [ ] `bench_analysis.py` committed under `backend/scripts/`; `validate_slow_tests.py` deleted
-- [ ] `backend/README.md` updated (bench script + fast-fail note)
+- [ ] `backend/README.md` updated (fast-fail note)
 - [ ] Spec + code shipped in one PR ending with `Closes #68`; issue Spec reference updated
 
 ## 8. Open questions / deferred
