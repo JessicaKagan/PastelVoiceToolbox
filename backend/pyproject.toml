@@ -39,4 +39,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+# --durations (issue #68): surface the slowest tests on every run so
+# performance regressions are visible without a special invocation.
+addopts = "-q --durations=15"
