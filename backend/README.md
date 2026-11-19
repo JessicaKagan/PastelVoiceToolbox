@@ -147,7 +147,11 @@ changes.
 `POST /sessions/{id}/analyze` enqueues analysis on the RQ queue
 (`voice_toolbox/workers/queue.py`) when Redis is available; without Redis
 (dev/tests) it falls back to in-process `BackgroundTasks`, so the API contract
-is identical either way. To run the worker separately:
+is identical either way. The enqueue attempt fails fast when Redis is down
+(issue #68): a 0.5s connect timeout plus a 60s failure cooldown, so a dead
+Redis costs milliseconds instead of blocking each analyze request.
+
+To run the worker separately:
 
 ```bash
 python -m voice_toolbox.workers.rq_worker
