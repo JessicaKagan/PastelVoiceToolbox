@@ -31,6 +31,7 @@ from voice_toolbox.db.base import get_db
 from voice_toolbox.db.models import Recording, Session as VoiceSession
 from voice_toolbox.db.models import Stimulus, User
 from voice_toolbox.features.pitch import DEFAULT_PITCH_PARAMS
+from voice_toolbox.stimuli import CURRENT_STIMULUS_SET_VERSION
 from voice_toolbox.storage import get_storage
 from voice_toolbox.workers.analysis import run_analysis
 from voice_toolbox.workers.purge import purge_expired_recordings
@@ -67,7 +68,9 @@ def _transcode_to_flac(data: bytes) -> bytes:
 
 
 class CreateSessionRequest(BaseModel):
-    stimulus_set_version: int = 1
+    # Optional: falls back to CURRENT_STIMULUS_SET_VERSION when omitted
+    # (issue #71). The frontend sends the version explicitly during dev.
+    stimulus_set_version: int | None = None
     # Raw-audio opt-in (M5 ticket §4.2): default off — audio is deleted at the
     # session's terminal state unless the user opted in.
     raw_audio_opt_in: bool = False
@@ -123,7 +126,7 @@ def create_session(
     session = VoiceSession(
         user_id=current_user.id,
         user_session_number=session_count + 1,
-        stimulus_set_version=request.stimulus_set_version,
+        stimulus_set_version=request.stimulus_set_version or CURRENT_STIMULUS_SET_VERSION,
         raw_audio_opt_in=request.raw_audio_opt_in,
     )
     db.add(session)
