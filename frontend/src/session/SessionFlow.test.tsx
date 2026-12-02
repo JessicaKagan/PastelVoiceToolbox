@@ -37,7 +37,7 @@ const mockStartRecording = vi.mocked(startRecording);
 const mockCreateObjectURL = vi.mocked(URL.createObjectURL);
 const mockRevokeObjectURL = vi.mocked(URL.revokeObjectURL);
 
-const A_STIMULUS = { id: 1, kind: 'vowel', prompt_text: 'Sustain /a/', version: 1 };
+const A_STIMULUS = { id: 1, kind: 'vowel', prompt_text: 'Sustain /a/', text: null, version: 1 };
 
 const SESSION = {
     id: 1,
@@ -96,6 +96,9 @@ describe('SessionFlow', () => {
         );
         await user.click(screen.getByRole('button', { name: /start session/i }));
         await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+
+        // The flow explicitly requests V1 during dev (issue #71).
+        expect(mockListStimuli).toHaveBeenCalledWith(1);
 
         // Three trials, each a separate upload
         for (let trial = 1; trial <= 3; trial++) {
