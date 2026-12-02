@@ -64,10 +64,16 @@ class Stimulus:
 
     The same stimulus text/prompt must never change in place — changing it
     requires a new version (spec §5.1).
+
+    ``prompt`` is the instruction shown to the user ("Sustain /a/", "Read the
+    following sentence."); ``text`` is the content to read (NULL for vowels,
+    where the instruction *is* the content). Multiple stimuli can share a kind
+    and prompt but differ in ``text`` — each is a distinct stimulus (row).
     """
 
     id: str
-    kind: Literal["vowel", "sentence"]
+    kind: Literal["vowel", "sentence", "passage"]
     prompt: str
     version: int
+    text: str | None = None
     features: list[str] = field(default_factory=list)
