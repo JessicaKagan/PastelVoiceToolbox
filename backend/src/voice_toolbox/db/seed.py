@@ -9,7 +9,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from voice_toolbox.db.models import GoalType, Stimulus
-from voice_toolbox.stimuli import STIMULUS_SET_V1
+from voice_toolbox.stimuli import STIMULUS_SETS
 
 # v1 goal types. The `zone` shape backs the `zone_target` type (issue #9);
 # before that, no zone goal type was seeded (M2 ticket §7.1).
@@ -91,23 +91,29 @@ def seed_reference_data(db: Session) -> None:
         if exists is None:
             db.add(GoalType(**spec))
 
-    for stimulus in STIMULUS_SET_V1:
-        exists = (
-            db.query(Stimulus)
-            .filter(
-                Stimulus.version == stimulus.version,
-                Stimulus.kind == stimulus.kind,
-                Stimulus.prompt_text == stimulus.prompt,
-            )
-            .first()
-        )
-        if exists is None:
-            db.add(
-                Stimulus(
-                    version=stimulus.version,
-                    kind=stimulus.kind,
-                    prompt_text=stimulus.prompt,
+    # Seed every released set (all versions) so historical sets stay
+    # queryable. The dedup key includes `text`: multiple stimuli can share
+    # version + kind + prompt but differ in text (issue #71).
+    for stimulus_set in STIMULUS_SETS.values():
+        for stimulus in stimulus_set:
+            exists = (
+                db.query(Stimulus)
+                .filter(
+                    Stimulus.version == stimulus.version,
+                    Stimulus.kind == stimulus.kind,
+                    Stimulus.prompt_text == stimulus.prompt,
+                    Stimulus.text == stimulus.text,
                 )
+                .first()
             )
+            if exists is None:
+                db.add(
+                    Stimulus(
+                        version=stimulus.version,
+                        kind=stimulus.kind,
+                        prompt_text=stimulus.prompt,
+                        text=stimulus.text,
+                    )
+                )
 
     db.commit()
