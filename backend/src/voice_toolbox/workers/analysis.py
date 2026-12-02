@@ -5,7 +5,7 @@ and the in-process fallback (FastAPI BackgroundTasks when Redis is
 unavailable). It opens its own DB session and commits its own writes — a
 separate unit of work from the request.
 
-Flow: load recordings → load audio from storage → run M1 analysis per
+Flow: load recordings → load audio from storage → run analysis per
 recording → store FeatureVectors → compute progress for the user's goals →
 set session status.
 """
@@ -20,38 +20,43 @@ from pathlib import Path
 import numpy as np
 
 from voice_toolbox.db.base import SessionLocal
-from voice_toolbox.db.models import FeatureVector, Goal, Recording, Session
+from voice_toolbox.db.models import FeatureVector as FeatureVectorRecord
+from voice_toolbox.db.models import Goal, Recording, Session
 from voice_toolbox.goals.progress import compute_progress
-from voice_toolbox.models import FeatureVector as M1FeatureVector
-from voice_toolbox.models import Stimulus as M1Stimulus
+from voice_toolbox.models import FeatureVector, Stimulus
 from voice_toolbox.pipeline import analyze_recording
-from voice_toolbox.stimuli import STIMULUS_SET_V1
+from voice_toolbox.stimuli import get_stimulus_set
 from voice_toolbox.storage import get_storage
 
 logger = logging.getLogger(__name__)
 
 
-def _to_m1_stimulus(db_stimulus) -> M1Stimulus:
-    """Reconstruct the M1 Stimulus (with its feature list) from a DB row."""
-    for stimulus in STIMULUS_SET_V1:
+def _to_stimulus(db_stimulus) -> Stimulus:
+    """Reconstruct the Stimulus (with its feature list) from a DB row.
+
+    The DB row carries version/kind/prompt/text; the in-memory definition
+    adds the feature list. Match within the row's version so any released
+    set resolves (issue #71).
+    """
+    for stimulus in get_stimulus_set(db_stimulus.version):
         if (
-            stimulus.version == db_stimulus.version
-            and stimulus.kind == db_stimulus.kind
+            stimulus.kind == db_stimulus.kind
             and stimulus.prompt == db_stimulus.prompt_text
+            and stimulus.text == db_stimulus.text
         ):
             return stimulus
-    raise ValueError(f"No M1 stimulus matches DB stimulus id {db_stimulus.id}")
+    raise ValueError(f"No stimulus matches DB stimulus id {db_stimulus.id}")
 
 
 def _aggregate_for_progress(
     recordings: list[Recording],
-) -> list[M1FeatureVector]:
+) -> list[FeatureVector]:
     """Median-aggregate per-recording FeatureVectors by stimulus.
 
-    Produces one M1 FeatureVector per stimulus (matching M1's trial
+    Produces one FeatureVector per stimulus (matching the pipeline's trial
     aggregation) for the goal layer.
     """
-    by_stimulus: dict[int, list[M1FeatureVector]] = defaultdict(list)
+    by_stimulus: dict[int, list[FeatureVector]] = defaultdict(list)
     for recording in recordings:
         # Soft-deleted recordings are excluded from read paths (M5 §4.3).
         if recording.deleted_at is not None:
@@ -59,7 +64,7 @@ def _aggregate_for_progress(
         if recording.feature_vector is None:
             continue
         by_stimulus[recording.stimulus_id].append(
-            M1FeatureVector(
+            FeatureVector(
                 stimulus_id=str(recording.stimulus_id),
                 features=recording.feature_vector.features,
                 extractor_version=recording.feature_vector.extractor_version,
@@ -67,7 +72,7 @@ def _aggregate_for_progress(
             )
         )
 
-    aggregated: list[M1FeatureVector] = []
+    aggregated: list[FeatureVector] = []
     for vectors in by_stimulus.values():
         feature_ids = {fid for v in vectors for fid in v.features}
         features: dict[str, float] = {}
@@ -80,7 +85,7 @@ def _aggregate_for_progress(
             if values:
                 features[feature_id] = float(np.median(values))
         aggregated.append(
-            M1FeatureVector(
+            FeatureVector(
                 stimulus_id=vectors[0].stimulus_id,
                 features=features,
                 extractor_version=vectors[0].extractor_version,
@@ -138,7 +143,7 @@ def run_analysis(session_id: int) -> None:
                     temp_path = Path(f.name)
                 temp_paths.append(temp_path)
 
-                stimulus = _to_m1_stimulus(recording.stimulus)
+                stimulus = _to_stimulus(recording.stimulus)
                 vector = analyze_recording(str(temp_path), stimulus)
                 recording.quality_flags = {
                     "passed": vector.quality.passed,
@@ -148,7 +153,7 @@ def run_analysis(session_id: int) -> None:
                 # Assign via the relationship so the in-memory recording sees
                 # its feature vector immediately (needed by _aggregate_for_progress
                 # after commit, since expire_on_commit is False).
-                recording.feature_vector = FeatureVector(
+                recording.feature_vector = FeatureVectorRecord(
                     features=vector.features,
                     extractor_version=vector.extractor_version,
                     params=vector.params,
@@ -168,7 +173,7 @@ def run_analysis(session_id: int) -> None:
 
         goals = db.query(Goal).filter(Goal.user_id == session.user_id).all()
         for goal in goals:
-            baseline_vectors: list[M1FeatureVector] | None = None
+            baseline_vectors: list[FeatureVector] | None = None
             if goal.baseline_session_id is not None:
                 baseline_session = db.get(Session, goal.baseline_session_id)
                 if baseline_session is not None:
