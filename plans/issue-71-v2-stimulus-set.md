@@ -13,8 +13,8 @@ This is the first step toward non-/a/ stimuli (epic #66). It (a) creates the **V
 
 ### 2.1 In scope
 
-- **`prompt` = instruction; `text` = content.** `Stimulus.prompt` becomes the instruction to the user ("Sustain /a/", "Read the following sentence."); a new nullable `text` field holds the content to be read (NULL for vowels, where the instruction *is* the content). One `stimuli` row per (instruction, text).
-- New `STIMULUS_SET_V2` in [`stimuli.py`](backend/src/voice_toolbox/stimuli.py): `a_v2`, `i_v2` (same prompts as V1, new version), `sentence_v2` ×3 (CAPE-V sentences, `kind="sentence"`), `passage_v2` ("The rainbow passage", `kind="passage"`). Bump `CURRENT_STIMULUS_SET_VERSION` to 2.
+- **`prompt` = instruction; `text` = content.** `Stimulus.prompt` becomes the instruction to the user ("Sustain /a/", "Read the following sentence."); a new nullable `text` field holds the content to be read (NULL for vowels, where the instruction *is* the content). One `stimuli` row per (instruction, text) — each row is a distinct stimulus.
+- New `STIMULUS_SET_V2` in [`stimuli.py`](backend/src/voice_toolbox/stimuli.py): `a_v2`, `i_v2` (same prompts as V1, new version), three `sentence_v2` stimuli (CAPE-V sentences, all `kind="sentence"`), `passage_v2` ("The rainbow passage", `kind="passage"`). Bump `CURRENT_STIMULUS_SET_VERSION` to 2.
 - Add a nullable `text` column to the `stimuli` table (alembic migration).
 - Generalize `get_stimulus()` / `get_stimulus_set()` to serve any version via a `STIMULUS_SETS` registry.
 - Seed **all** stimulus sets (not just V1) in [`seed.py`](backend/src/voice_toolbox/db/seed.py); the dedup key includes `text`.
@@ -33,9 +33,11 @@ This is the first step toward non-/a/ stimuli (epic #66). It (a) creates the **V
 
 ## 3. Approach
 
+**Terminology: kinds vs stimuli.** A **kind** is the broad category a stimulus belongs to (`vowel`, `sentence`, `passage`) — it drives quality-check thresholds and, later, prompt rendering. A **stimulus** is a specific, versioned, immutable recording prompt — one row in the `stimuli` table, identified by its `id`, carrying a `kind`, a `prompt` (instruction), and optionally a `text`. Multiple stimuli can share a kind and a prompt: the three CAPE-V sentences are three stimuli of kind `sentence` with the same prompt but different texts. Adding a new text is adding a new stimulus (row) that reuses an existing kind — it never requires a new kind.
+
 **Stimulus registry.** [`stimuli.py`](backend/src/voice_toolbox/stimuli.py) gains `STIMULUS_SET_V2` and a `STIMULUS_SETS: dict[int, list[Stimulus]]` registry keyed by version. `get_stimulus_set(version=CURRENT_STIMULUS_SET_VERSION)` looks up the registry and raises `KeyError` for unknown versions (as today). `get_stimulus(stimulus_id, version=None)` searches **all** sets when `version` is `None` (backwards compatible — IDs embed the version, so `get_stimulus("a_v1")` keeps working in existing tests) or restricts to one set when provided.
 
-**`prompt` vs `text`.** `prompt` is the instruction shown to the user; `text` is the content to read (nullable). Vowels: `prompt="Sustain /a/"`, `text=None`. Sentences/passages: `prompt="Read the following sentence."` / `"Read the following passage."`, `text=<the text>`. Multiple texts of one instruction are multiple `Stimulus` entries sharing `version + kind + prompt` but differing in `text` — each is a distinct DB row, and recordings reference the specific text row via the existing `stimuli.id` FK. This is what lets #66 add a text picker without new stimulus types: adding a text is adding a row in the next version's set definition (a release operation, consistent with the immutability model).
+**`prompt` vs `text`.** `prompt` is the instruction shown to the user; `text` is the content to read (nullable). Vowels: `prompt="Sustain /a/"`, `text=None`. Sentences/passages: `prompt="Read the following sentence."` / `"Read the following passage."`, `text=<the text>`. Multiple texts of one instruction are multiple stimuli sharing `version + kind + prompt` but differing in `text` — each is a distinct DB row, and recordings reference the specific text row via the existing `stimuli.id` foreign key. This is what lets #66 add a text picker without new kinds: adding a text is adding a new stimulus (row) in the next version's set definition (a release operation, consistent with the immutability model).
 
 **V2 feature lists are the contract.** Extraction is text-agnostic, but meaningfulness is not. Each stimulus declares only the features that are meaningful for it (the catalog's `features_for_stimulus()` enforces this):
 
@@ -120,6 +122,6 @@ This is the first step toward non-/a/ stimuli (epic #66). It (a) creates the **V
 ## 8. Open questions / deferred
 
 - **Instruction copy** — resolved at implementation: "Read the following sentence." / "Read the following passage." (kind-specific, clearer than a generic "Read the following text.").
-- **CAPE-V sentences** — the first three of the standard set: "The blue spot is on the key again.", "How hard did he hit him?", "We were away a year ago." More texts are added as rows in future set versions (no new stimulus types).
+- **CAPE-V sentences** — the first three of the standard set: "The blue spot is on the key again.", "How hard did he hit him?", "We were away a year ago." More texts are added as new stimuli (rows) in future set versions — no new kinds.
 - **/u/ vowel** — deferred (needs new formant features no goal uses yet).
 - **New-stimuli UX** (text picker, prompt registry, per-kind trial counts, stimulus selection, report grouping, goal–stimulus coupling) — #66 subtickets. The multi-text model records the chosen text per recording, so progress/reporting can be grouped per-text (cross-text comparison is invalid — different phonetic content).
