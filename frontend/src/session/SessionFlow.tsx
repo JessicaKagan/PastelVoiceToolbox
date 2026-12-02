@@ -67,8 +67,10 @@ export function SessionFlow() {
     const recorderRef = useRef<Recorder | null>(null);
 
     const stimuliQuery = useQuery({
-        queryKey: ['stimuli'],
-        queryFn: listStimuli,
+        queryKey: ['stimuli', 1],
+        // Explicitly request V1 during dev (issue #71): V2 is seeded but the
+        // session flow still records /a/ until the new-stimuli UX lands (#66).
+        queryFn: () => listStimuli(1),
         enabled: sessionPhase === 'trials',
     });
 
