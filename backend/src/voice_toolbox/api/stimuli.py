@@ -1,8 +1,12 @@
-"""Stimuli route: list the current stimulus set (spec §7.1).
+"""Stimuli route: list stimulus sets (spec §7.1).
 
 The frontend uses this to render the session flow and to upload recordings
 with the correct stimulus_id. Never hardcode stimulus IDs in the frontend —
 they depend on DB seeding order.
+
+``?version=N`` filters to one stimulus set version; omitted returns all
+versions (issue #71). The frontend explicitly requests the version it wants
+(e.g. V1 during dev) so a newly seeded set doesn't leak into the session flow.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ class StimulusOut(BaseModel):
     id: int
     kind: str
     prompt_text: str
+    # Content to read for sentence/passage stimuli; NULL for vowels.
+    text: str | None
     version: int
 
     model_config = {"from_attributes": True}
@@ -29,7 +35,11 @@ class StimulusOut(BaseModel):
 
 @router.get("", response_model=list[StimulusOut])
 def list_stimuli(
+    version: int | None = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[Stimulus]:
-    return db.query(Stimulus).order_by(Stimulus.id).all()
+    query = db.query(Stimulus)
+    if version is not None:
+        query = query.filter(Stimulus.version == version)
+    return query.order_by(Stimulus.id).all()

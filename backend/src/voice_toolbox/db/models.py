@@ -98,8 +98,14 @@ class Stimulus(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     version: Mapped[int] = mapped_column(Integer)
-    kind: Mapped[str] = mapped_column(String)  # vowel | sentence
+    kind: Mapped[str] = mapped_column(String)  # vowel | sentence | passage
+    # The instruction shown to the user (e.g. "Sustain /a/", "Read the
+    # following sentence."). The content to read lives in `text` (NULL for
+    # vowels, where the instruction *is* the content).
     prompt_text: Mapped[str] = mapped_column(String)
+    # Content to read for sentence/passage stimuli; NULL for vowels. One row
+    # per (instruction, text) — multiple rows can share kind + prompt_text.
+    text: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

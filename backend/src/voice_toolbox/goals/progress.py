@@ -1,6 +1,6 @@
 """Progress computation: per-component scores + composition (M2 ticket §7.4).
 
-``compute_progress`` is pure — it takes ORM objects and M1 FeatureVectors and
+``compute_progress`` is pure — it takes ORM objects and FeatureVectors and
 returns scores. It does not touch the database; callers load the data.
 """
 

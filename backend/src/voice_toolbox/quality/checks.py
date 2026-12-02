@@ -21,8 +21,8 @@ SNR_FLAG_DB = 25.0
 # Below this absolute signal level (approx -50 dBFS) the recording is
 # effectively silence; the SNR ratio is meaningless.
 ABSOLUTE_SILENCE_THRESHOLD = 0.003
-VOICED_FRACTION_THRESHOLDS = {"vowel": 0.5, "sentence": 0.3}
-MIN_DURATION_SECONDS = {"vowel": 1.5, "sentence": 2.5}
+VOICED_FRACTION_THRESHOLDS = {"vowel": 0.5, "sentence": 0.3, "passage": 0.3}
+MIN_DURATION_SECONDS = {"vowel": 1.5, "sentence": 2.5, "passage": 2.5}
 FORMANT_VARIANCE_FLAG_HZ = 200.0  # inter-frame SD threshold for F1-F3
 
 
@@ -31,7 +31,7 @@ class CheckContext:
     """Everything a quality check needs to evaluate one recording."""
 
     sound: parselmouth.Sound
-    stimulus_kind: Literal["vowel", "sentence"]
+    stimulus_kind: Literal["vowel", "sentence", "passage"]
     device_fingerprint: str | None = None
     previous_device_fingerprint: str | None = None
 
