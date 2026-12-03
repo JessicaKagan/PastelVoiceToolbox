@@ -1,6 +1,13 @@
 """Goal routes: CRUD for goals and components, re-baseline (spec §7.1).
 
 Every route scopes queries to the current user (ownership, M2 ticket §8).
+
+For multiple stimuli support (issue #66), each component response carries 
+its *effective* required features (issue #73): the features the component 
+actually needs to score, resolved from the goal-type registry 
+(and ``config["feature_id"]`` for the config-driven ``zone_target``
+type). The frontend compares these against each stimulus's produced
+features to compute which stimuli a user may use in a session.
 """
 
 from __future__ import annotations
@@ -34,6 +41,10 @@ class ComponentOut(BaseModel):
     goal_type: str
     config: dict
     weight: float
+    # Effective required features (issue #73): what this component needs to
+    # score. Resolved from the goal-type registry; for zone_target this is
+    # [config["feature_id"]] (the scored feature), not the descriptive union.
+    required_features: list[str]
 
     model_config = {"from_attributes": True}
 
@@ -70,17 +81,58 @@ def _validate_component(component: ComponentInput) -> None:
         ) from None
 
 
+def _effective_required_features(component: GoalComponent) -> list[str]:
+    """The features this component actually needs to score (issue #73).
+
+    Most goal types score their ``GoalType.required_features``. ``zone_target``
+    (issue #9) is config-driven: the scored feature is ``config["feature_id"]``,
+    and its ``required_features`` is descriptive metadata (the union of v1 zone
+    features), so the effective list is that single feature. Falls back to the
+    type's required_features if the config lacks a feature_id.
+    """
+    goal_type = get_goal_type(component.goal_type)
+    if component.goal_type == "zone_target":
+        feature_id = component.config.get("feature_id")
+        if feature_id is not None:
+            return [feature_id]
+    return goal_type.required_features
+
+
+def _component_out(component: GoalComponent) -> ComponentOut:
+    """Build a ComponentOut, resolving the effective required features."""
+    return ComponentOut(
+        id=component.id,
+        goal_type=component.goal_type,
+        config=component.config,
+        weight=component.weight,
+        required_features=_effective_required_features(component),
+    )
+
+
+def _goal_out(goal: Goal) -> GoalOut:
+    """Build a GoalOut with its components' effective required features."""
+    return GoalOut(
+        id=goal.id,
+        name=goal.name,
+        composition=goal.composition,
+        status=goal.status,
+        baseline_session_id=goal.baseline_session_id,
+        components=[_component_out(component) for component in goal.components],
+    )
+
+
 @router.get("", response_model=list[GoalOut])
 def list_goals(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> list[Goal]:
-    return (
+) -> list[GoalOut]:
+    goals = (
         db.query(Goal)
         .filter(Goal.user_id == current_user.id)
         .order_by(Goal.created_at)
         .all()
     )
+    return [_goal_out(goal) for goal in goals]
 
 
 @router.post("", response_model=GoalOut, status_code=status.HTTP_201_CREATED)
@@ -88,7 +140,7 @@ def create_goal(
     request: CreateGoalRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> Goal:
+) -> GoalOut:
     for component in request.components:
         _validate_component(component)
     goal = Goal(
@@ -109,7 +161,7 @@ def create_goal(
         )
     db.commit()
     db.refresh(goal)
-    return goal
+    return _goal_out(goal)
 
 
 @router.get("/{goal_id}", response_model=GoalOut)
@@ -117,8 +169,8 @@ def get_goal(
     goal_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> Goal:
-    return _get_owned_goal(goal_id, current_user, db)
+) -> GoalOut:
+    return _goal_out(_get_owned_goal(goal_id, current_user, db))
 
 
 @router.post(
@@ -131,7 +183,7 @@ def add_component(
     component: ComponentInput,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> GoalComponent:
+) -> ComponentOut:
     goal = _get_owned_goal(goal_id, current_user, db)
     _validate_component(component)
     new_component = GoalComponent(
@@ -143,7 +195,7 @@ def add_component(
     db.add(new_component)
     db.commit()
     db.refresh(new_component)
-    return new_component
+    return _component_out(new_component)
 
 
 @router.patch("/{goal_id}/components/{component_id}", response_model=ComponentOut)
@@ -153,7 +205,7 @@ def update_component(
     updates: ComponentInput,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> GoalComponent:
+) -> ComponentOut:
     goal = _get_owned_goal(goal_id, current_user, db)
     component = (
         db.query(GoalComponent)
@@ -168,7 +220,7 @@ def update_component(
     component.weight = updates.weight
     db.commit()
     db.refresh(component)
-    return component
+    return _component_out(component)
 
 
 @router.delete(
@@ -198,7 +250,7 @@ def re_baseline(
     goal_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> Goal:
+) -> GoalOut:
     """Re-baseline to the user's most recent analyzed session (spec §6.3)."""
     goal = _get_owned_goal(goal_id, current_user, db)
     from voice_toolbox.db.models import Session as VoiceSession
@@ -219,4 +271,4 @@ def re_baseline(
     goal.baseline_session_id = session.id
     db.commit()
     db.refresh(goal)
-    return goal
+    return _goal_out(goal)
