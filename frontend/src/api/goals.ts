@@ -16,6 +16,9 @@ export interface GoalComponent {
     goal_type: string;
     config: Record<string, unknown>;
     weight: number;
+    // Effective required features (issue #73): what this component needs to
+    // score, resolved by the backend (zone_target → [config.feature_id]).
+    required_features: string[];
 }
 
 export interface Goal {
