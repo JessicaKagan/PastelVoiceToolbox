@@ -69,6 +69,11 @@ class Stimulus:
     following sentence."); ``text`` is the content to read (NULL for vowels,
     where the instruction *is* the content). Multiple stimuli can share a kind
     and prompt but differ in ``text`` — each is a distinct stimulus (row).
+
+    ``features`` lists the acoustic features this stimulus produces — the
+    goal–stimulus coupling contract (issue #73): the frontend compares it
+    against a goal component's required features to decide which stimuli a
+    user may use in a session.
     """
 
     id: str

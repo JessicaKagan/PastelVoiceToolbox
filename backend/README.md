@@ -235,7 +235,7 @@ fast — dev/tests behave identically. Limits are configurable via
 ```
 src/voice_toolbox/
 ├── models.py            # CheckResult, QualityReport, FeatureVector, Stimulus
-├── stimuli.py           # versioned, immutable stimulus set (v1)
+├── stimuli.py           # versioned, immutable stimulus sets (v1, v2)
 ├── quality/checks.py    # sample rate, duration, clipping, SNR, voiced
 │                        # frames, formant confidence, device change
 ├── features/
@@ -257,6 +257,14 @@ src/voice_toolbox/
   algorithms are methods on `Sound`. See `features/catalog.py`.
 - **Stimulus versioning:** stimuli are immutable and versioned. Changing a
   prompt requires a new version; never edit in place. See `stimuli.py`.
+- **Goal–stimulus coupling (issue #73):** each stimulus advertises the
+  features it produces (`GET /stimuli` → `features`, resolved from the code
+  registry via `match_stimulus`), and each goal component advertises the
+  features it needs to score (`GET /goals` → `required_features`, resolved
+  from the goal-type registry; `zone_target` resolves to `config["feature_id"]`).
+  The frontend compares the two to compute which stimuli a user may use in a
+  session — a stimulus is allowed if it produces the required features of at
+  least one component of the user's goals.
 - **Quality outcomes:** each check returns PASS / FLAG / REJECT. REJECT stops
   the pipeline; FLAG proceeds with a caveat recorded on the report.
 - **Provenance:** every `FeatureVector` records `extractor_version` and the
