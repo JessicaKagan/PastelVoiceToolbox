@@ -170,6 +170,30 @@ def get_stimulus(stimulus_id: str, version: int | None = None) -> Stimulus:
     raise KeyError(f"Unknown stimulus id: {stimulus_id!r}")
 
 
+def match_stimulus(
+    version: int, kind: str, prompt: str, text: str | None
+) -> Stimulus:
+    """Resolve the in-memory Stimulus (with its feature list) for a DB row.
+
+    The DB ``stimuli`` row carries version/kind/prompt/text but not the
+    feature list — that lives in the code registry. Match within the row's
+    version so any released set resolves (issue #71). This is the single
+    source of truth for the DB-row → definition mapping, shared by the
+    analysis worker and ``GET /stimuli`` (issue #73).
+    """
+    for stimulus in get_stimulus_set(version):
+        if (
+            stimulus.kind == kind
+            and stimulus.prompt == prompt
+            and stimulus.text == text
+        ):
+            return stimulus
+    raise KeyError(
+        f"No stimulus matches version={version!r} kind={kind!r} "
+        f"prompt={prompt!r} text={text!r}"
+    )
+
+
 def get_stimulus_set(version: int = CURRENT_STIMULUS_SET_VERSION) -> list[Stimulus]:
     """Return the stimulus set for a given version."""
     try:
