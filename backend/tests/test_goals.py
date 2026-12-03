@@ -180,6 +180,84 @@ class TestGoalCRUD:
         }
 
 
+class TestRequiredFeatures:
+    """Issue #73: each component advertises its effective required features."""
+
+    def test_f0_target_and_resonance_required_features(self, client, auth_headers):
+        headers = auth_headers()
+        goal_id = _create_goal(client, headers).json()["id"]
+        components = client.get(f"/api/goals/{goal_id}", headers=headers).json()[
+            "components"
+        ]
+        by_type = {component["goal_type"]: component for component in components}
+        assert by_type["f0_target"]["required_features"] == ["f0_mean_sustained"]
+        assert by_type["resonance_trend"]["required_features"] == [
+            "f1_a",
+            "f2_a",
+            "f3_a",
+        ]
+
+    def test_zone_target_required_features_from_config(self, client, auth_headers):
+        # zone_target scores config["feature_id"], not the descriptive union
+        # (issue #9, issue #73).
+        headers = auth_headers()
+        response = client.post(
+            "/api/goals",
+            headers=headers,
+            json={
+                "name": "zone goal",
+                "composition": {"strategy": "weighted_sum"},
+                "components": [
+                    {
+                        "goal_type": "zone_target",
+                        "config": {"feature_id": "f0_sd_speech", "target_zone": [20, 40]},
+                        "weight": 1.0,
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 201
+        component = response.json()["components"][0]
+        assert component["required_features"] == ["f0_sd_speech"]
+
+    def test_androgyny_components_resolve_per_feature(self, client, auth_headers):
+        # The androgyny goal's three zone_target components each resolve to
+        # their own config feature (issue #73) — the coupling contract that
+        # lets the frontend allow /a/ AND sentences for this goal.
+        headers = auth_headers()
+        response = client.post(
+            "/api/goals",
+            headers=headers,
+            json={
+                "name": "Androgynous voice",
+                "composition": {"strategy": "all_required"},
+                "components": [
+                    {
+                        "goal_type": "zone_target",
+                        "config": {"feature_id": "f0_mean_sustained", "target_zone": [150, 190]},
+                        "weight": 1.0,
+                    },
+                    {
+                        "goal_type": "zone_target",
+                        "config": {"feature_id": "f2_a", "target_zone": [1100, 1500]},
+                        "weight": 1.0,
+                    },
+                    {
+                        "goal_type": "zone_target",
+                        "config": {"feature_id": "f0_sd_speech", "target_zone": [20, 40]},
+                        "weight": 1.0,
+                    },
+                ],
+            },
+        )
+        assert response.status_code == 201
+        features = {
+            tuple(component["required_features"])
+            for component in response.json()["components"]
+        }
+        assert features == {("f0_mean_sustained",), ("f2_a",), ("f0_sd_speech",)}
+
+
 class TestComponents:
     def test_add_component(self, client, auth_headers):
         headers = auth_headers()
