@@ -8,11 +8,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { listGoals } from '../api/goals';
 import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
 import { listStimuli } from '../api/stimuli';
 import { requestMicrophone, startRecording } from '../audio/capture';
 import { SessionFlow } from './SessionFlow';
 
+vi.mock('../api/goals', () => ({
+    listGoals: vi.fn(),
+}));
 vi.mock('../api/sessions', () => ({
     createSession: vi.fn(),
     uploadRecording: vi.fn(),
@@ -27,6 +31,7 @@ vi.mock('../audio/capture', () => ({
     startRecording: vi.fn(),
 }));
 
+const mockListGoals = vi.mocked(listGoals);
 const mockCreateSession = vi.mocked(createSession);
 const mockUploadRecording = vi.mocked(uploadRecording);
 const mockSubmitRatings = vi.mocked(submitRatings);
@@ -37,7 +42,44 @@ const mockStartRecording = vi.mocked(startRecording);
 const mockCreateObjectURL = vi.mocked(URL.createObjectURL);
 const mockRevokeObjectURL = vi.mocked(URL.revokeObjectURL);
 
-const A_STIMULUS = { id: 1, kind: 'vowel', prompt_text: 'Sustain /a/', text: null, version: 1 };
+// The /a/ stimulus with the features it produces (issue #73) — the coupling
+// contract the flow compares against the user's goal components.
+const A_STIMULUS = {
+    id: 1,
+    kind: 'vowel',
+    prompt_text: 'Sustain /a/',
+    text: null,
+    version: 1,
+    features: [
+        'f0_mean_sustained',
+        'f1_a',
+        'f2_a',
+        'f3_a',
+        'hnr_a',
+        'jitter_a',
+        'shimmer_a',
+        'spectral_centroid',
+    ],
+};
+
+// A goal whose f0_target component needs f0_mean_sustained — the feature /a/
+// produces, so the flow's allowed-stimuli computation keeps /a/ usable.
+const GOAL = {
+    id: 1,
+    name: 'feminine voice',
+    composition: { strategy: 'weighted_sum' },
+    status: 'active',
+    baseline_session_id: null,
+    components: [
+        {
+            id: 1,
+            goal_type: 'f0_target',
+            config: { target_f0_range: [180, 220] },
+            weight: 1.0,
+            required_features: ['f0_mean_sustained'],
+        },
+    ],
+};
 
 const SESSION = {
     id: 1,
@@ -74,6 +116,7 @@ function renderFlow() {
 describe('SessionFlow', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mockListGoals.mockResolvedValue([GOAL]);
         mockCreateSession.mockResolvedValue(SESSION);
         mockListStimuli.mockResolvedValue([A_STIMULUS]);
         mockUploadRecording.mockResolvedValue({ id: 1, audio_ref: 'ref' });
