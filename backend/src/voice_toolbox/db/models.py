@@ -75,7 +75,10 @@ class GoalComponent(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), index=True)
-    goal_type: Mapped[str] = mapped_column(String)  # "f0_target" | "resonance_trend"
+    # Goal-type name from the registry (goals/types.py): f0_target,
+    # resonance_trend, zone_target. The registry's required_features is the
+    # goal–stimulus coupling contract (issue #73).
+    goal_type: Mapped[str] = mapped_column(String)
     config: Mapped[dict] = mapped_column(JSONB)  # e.g. {"target_f0_range": [180, 220]}
     weight: Mapped[float] = mapped_column(Float, default=1.0)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

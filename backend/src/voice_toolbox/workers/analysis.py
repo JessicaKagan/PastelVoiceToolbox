@@ -25,7 +25,7 @@ from voice_toolbox.db.models import Goal, Recording, Session
 from voice_toolbox.goals.progress import compute_progress
 from voice_toolbox.models import FeatureVector, Stimulus
 from voice_toolbox.pipeline import analyze_recording
-from voice_toolbox.stimuli import get_stimulus_set
+from voice_toolbox.stimuli import match_stimulus
 from voice_toolbox.storage import get_storage
 
 logger = logging.getLogger(__name__)
@@ -36,16 +36,20 @@ def _to_stimulus(db_stimulus) -> Stimulus:
 
     The DB row carries version/kind/prompt/text; the in-memory definition
     adds the feature list. Match within the row's version so any released
-    set resolves (issue #71).
+    set resolves (issue #71). Delegates to the shared ``match_stimulus``
+    (issue #73) so the worker and ``GET /stimuli`` resolve identically.
     """
-    for stimulus in get_stimulus_set(db_stimulus.version):
-        if (
-            stimulus.kind == db_stimulus.kind
-            and stimulus.prompt == db_stimulus.prompt_text
-            and stimulus.text == db_stimulus.text
-        ):
-            return stimulus
-    raise ValueError(f"No stimulus matches DB stimulus id {db_stimulus.id}")
+    try:
+        return match_stimulus(
+            db_stimulus.version,
+            db_stimulus.kind,
+            db_stimulus.prompt_text,
+            db_stimulus.text,
+        )
+    except KeyError:
+        raise ValueError(
+            f"No stimulus matches DB stimulus id {db_stimulus.id}"
+        ) from None
 
 
 def _aggregate_for_progress(

@@ -1,11 +1,11 @@
 """Tests for the GET /stimuli endpoint (M3 backend addition) and the
-versioned stimulus lookups (issue #71)."""
+versioned stimulus lookups (issue #71, issue #73)."""
 
 from __future__ import annotations
 
 import pytest
 
-from voice_toolbox.stimuli import get_stimulus, get_stimulus_set
+from voice_toolbox.stimuli import get_stimulus, get_stimulus_set, match_stimulus
 
 
 class TestStimuli:
@@ -26,6 +26,45 @@ class TestStimuli:
             assert stimulus["version"] in (1, 2)
             assert stimulus["prompt_text"]
             assert "text" in stimulus
+            # Issue #73: every stimulus advertises the features it produces.
+            assert isinstance(stimulus["features"], list)
+            assert stimulus["features"]
+
+    def test_list_stimuli_features_match_registry(self, client, auth_headers):
+        """Each stimulus's features resolve to its in-memory definition
+        (issue #73) — the same mapping the analysis worker uses."""
+        response = client.get("/api/stimuli", headers=auth_headers())
+        assert response.status_code == 200
+        by_prompt = {s["prompt_text"]: s for s in response.json()}
+
+        a = by_prompt["Sustain /a/"]
+        assert a["features"] == [
+            "f0_mean_sustained",
+            "f1_a",
+            "f2_a",
+            "f3_a",
+            "hnr_a",
+            "jitter_a",
+            "shimmer_a",
+            "spectral_centroid",
+        ]
+
+        i = by_prompt["Sustain /i/"]
+        assert i["features"] == ["f1_i", "f2_i", "f3_i"]
+
+        sentence = by_prompt["Read the following sentence."]
+        assert sentence["features"] == [
+            "f0_mean_speech",
+            "f0_sd_speech",
+            "intensity_mean",
+        ]
+
+        passage = by_prompt["Read the following passage."]
+        assert passage["features"] == [
+            "f0_mean_speech",
+            "f0_sd_speech",
+            "intensity_mean",
+        ]
 
     def test_list_stimuli_filters_by_version(self, client, auth_headers):
         headers = auth_headers()
@@ -74,6 +113,35 @@ class TestStimulusLookups:
             "sentence_v2_we_were_away",
             "passage_v2_rainbow",
         }
+
+    def test_match_stimulus_resolves_db_row_to_definition(self):
+        # Issue #73: the shared helper maps a DB row (version/kind/prompt/text)
+        # to its in-memory definition, including the feature list.
+        assert match_stimulus(1, "vowel", "Sustain /a/", None).id == "a_v1"
+        assert match_stimulus(2, "vowel", "Sustain /i/", None).id == "i_v2"
+        assert (
+            match_stimulus(
+                2,
+                "sentence",
+                "Read the following sentence.",
+                "The blue spot is on the key again.",
+            ).id
+            == "sentence_v2_blue_spot"
+        )
+        # The passage row carries its text (the rainbow passage), not NULL.
+        passage = get_stimulus("passage_v2_rainbow")
+        assert (
+            match_stimulus(2, "passage", "Read the following passage.", passage.text).id
+            == "passage_v2_rainbow"
+        )
+
+    def test_match_stimulus_unknown_row_raises(self):
+        # "Read the following sentence." is a V2 prompt; V1's sentence uses a
+        # placeholder prompt, so this combination has no definition.
+        with pytest.raises(KeyError):
+            match_stimulus(1, "sentence", "Read the following sentence.", None)
+        with pytest.raises(KeyError):
+            match_stimulus(2, "vowel", "Sustain /a/", "unexpected text")
 
     def test_get_stimulus_set_unknown_version_raises(self):
         with pytest.raises(KeyError):

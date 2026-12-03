@@ -7,6 +7,12 @@
 //   quality assessment is server-side (M4 report).
 // - ×3 /a/ trials always (M3 §12): the /a/ stimulus is found from the fetched
 //   set by kind + prompt text (never hardcode stimulus IDs), then repeated 3×.
+// - Goal–stimulus coupling (issue #73): only stimuli that produce the features
+//   the user's goals need are allowed. The allowed set is computed from the
+//   user's goals (each component's effective required features) and the
+//   stimulus list (each stimulus's produced features); the /a/ lookup runs
+//   against that allowed set. The product flow guarantees a goal exists here
+//   (onboarding forces creation), so an empty goals list is an error state.
 // - Each trial is a separate upload; a failed client-side check re-records
 //   the same trial rather than advancing.
 // - The mic stream and recorder are cleaned up on unmount (stop tracks, close
@@ -23,6 +29,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import { ApiError } from '../api/client';
+import { listGoals } from '../api/goals';
 import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
 import { listStimuli } from '../api/stimuli';
 import { requestMicrophone, startRecording } from '../audio/capture';
@@ -30,6 +37,7 @@ import type { Recorder } from '../audio/capture';
 import { encodeWav } from '../audio/wav';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { allowedStimuli } from '../lib/allowedStimuli';
 import { rms } from '../lib/stats';
 import { SelfRating } from './SelfRating';
 import { RecordingReview } from './RecordingReview';
@@ -73,6 +81,21 @@ export function SessionFlow() {
         queryFn: () => listStimuli(1),
         enabled: sessionPhase === 'trials',
     });
+
+    const goalsQuery = useQuery({
+        queryKey: ['goals'],
+        queryFn: listGoals,
+        enabled: sessionPhase === 'trials',
+    });
+
+    // Issue #73: only stimuli that produce the features the user's goals need
+    // are allowed. The product flow guarantees a goal exists here (onboarding
+    // forces creation; there is no goal deletion), so an empty goals list is
+    // treated as an error in the trials render below.
+    const allowedStimuliList = allowedStimuli(goalsQuery.data ?? [], stimuliQuery.data ?? []);
+    const aStimulus = allowedStimuliList.find(
+        (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
+    );
 
     // Cleanup on unmount: stop the recorder and release the mic.
     useEffect(() => {
@@ -154,9 +177,6 @@ export function SessionFlow() {
             return;
         }
 
-        const aStimulus = stimuliQuery.data?.find(
-            (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
-        );
         if (sessionId === null || aStimulus === undefined) return;
 
         const wavBlob = encodeWav(result.samples, result.sampleRate);
@@ -192,9 +212,6 @@ export function SessionFlow() {
     };
 
     const handleUploadFromReview = async () => {
-        const aStimulus = stimuliQuery.data?.find(
-            (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
-        );
         if (sessionId === null || pendingRecording === null || aStimulus === undefined) return;
 
         setIsUploading(true);
@@ -284,16 +301,20 @@ export function SessionFlow() {
     }
 
     if (sessionPhase === 'trials') {
-        if (stimuliQuery.isLoading) {
+        if (stimuliQuery.isLoading || goalsQuery.isLoading) {
             return (
                 <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
                     Loading…
                 </div>
             );
         }
-        const aStimulus = stimuliQuery.data?.find(
-            (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
-        );
+        if (goalsQuery.isError || (goalsQuery.data?.length ?? 0) === 0) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                    Couldn't load your goals. Please try again.
+                </div>
+            );
+        }
         if (stimuliQuery.isError || aStimulus === undefined) {
             return (
                 <div className="flex min-h-svh items-center justify-center p-4 text-destructive">

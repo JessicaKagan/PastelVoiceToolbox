@@ -80,6 +80,7 @@ describe('DashboardScreen', () => {
                             goal_type: 'f0_target',
                             config: { target_f0_range: [180, 220] },
                             weight: 1,
+                            required_features: ['f0_mean_sustained'],
                         },
                     ],
                 },

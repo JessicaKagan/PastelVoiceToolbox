@@ -17,6 +17,9 @@ export interface Stimulus {
     // Content to read for sentence/passage stimuli; null for vowels.
     text: string | null;
     version: number;
+    // Features this stimulus produces (issue #73) — the coupling contract the
+    // frontend compares against a goal component's required features.
+    features: string[];
 }
 
 export function listStimuli(version?: number): Promise<Stimulus[]> {

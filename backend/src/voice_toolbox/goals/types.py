@@ -4,6 +4,12 @@ Each GoalType declares its progress shape, the features it needs, and a
 ``progress_function`` that turns feature vectors into a 0-1 score. New goal
 types are data (a DB row) plus a registry entry here — no schema change
 (spec §4.1, M2 ticket §7.1).
+
+``required_features`` is the goal–stimulus coupling contract (issue #73):
+``GET /goals`` exposes each component's effective required features (for the
+config-driven ``zone_target`` type, the scored feature from
+``config["feature_id"]``), which the frontend compares against the features
+each stimulus produces to compute which stimuli a user may use in a session.
 """
 
 from __future__ import annotations
