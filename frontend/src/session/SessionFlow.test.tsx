@@ -1,5 +1,6 @@
-// Session flow tests (M3 ticket §10): mock capture/upload → verify the
-// per-trial sequence, self-rating, and analyze trigger.
+// Session flow tests (M3 ticket §10; issue #72 stimulus selection): mock
+// capture/upload → verify the per-trial sequence, self-rating, and analyze
+// trigger, plus the config-phase stimulus selection.
 // I51 (§3) adds tests for functionality in the RecordingReview subcomponent.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -9,7 +10,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { listGoals } from '../api/goals';
-import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
+import {
+    createSession,
+    submitRatings,
+    triggerAnalysis,
+    uploadRecording,
+    type Session,
+} from '../api/sessions';
 import { listStimuli } from '../api/stimuli';
 import { requestMicrophone, startRecording } from '../audio/capture';
 import { SessionFlow } from './SessionFlow';
@@ -42,14 +49,15 @@ const mockStartRecording = vi.mocked(startRecording);
 const mockCreateObjectURL = vi.mocked(URL.createObjectURL);
 const mockRevokeObjectURL = vi.mocked(URL.revokeObjectURL);
 
-// The /a/ stimulus with the features it produces (issue #73) — the coupling
-// contract the flow compares against the user's goal components.
+// The V2 stimulus set (issue #71/#72). Each stimulus carries the features it
+// produces (issue #73) — the coupling contract the flow compares against the
+// user's goal components.
 const A_STIMULUS = {
     id: 1,
     kind: 'vowel',
     prompt_text: 'Sustain /a/',
     text: null,
-    version: 1,
+    version: 2,
     features: [
         'f0_mean_sustained',
         'f1_a',
@@ -62,8 +70,37 @@ const A_STIMULUS = {
     ],
 };
 
-// A goal whose f0_target component needs f0_mean_sustained — the feature /a/
-// produces, so the flow's allowed-stimuli computation keeps /a/ usable.
+const I_STIMULUS = {
+    id: 2,
+    kind: 'vowel',
+    prompt_text: 'Sustain /i/',
+    text: null,
+    version: 2,
+    features: ['f1_i', 'f2_i', 'f3_i'],
+};
+
+const SENTENCE_STIMULUS = {
+    id: 3,
+    kind: 'sentence',
+    prompt_text: 'Read the following sentence.',
+    text: 'The blue spot is on the key again.',
+    version: 2,
+    features: ['f0_mean_speech', 'f0_sd_speech', 'intensity_mean'],
+};
+
+const PASSAGE_STIMULUS = {
+    id: 4,
+    kind: 'passage',
+    prompt_text: 'Read the following passage.',
+    text: 'When the sunlight strikes raindrops in the air, they act like a prism and form a rainbow. The rainbow is a division of white light into many beautiful colors. These take the shape of a long round arch, with its path high above, and its two ends apparently beyond the horizon. There is, according to legend, a boiling pot of gold at one end. People look, but no one ever finds it. When a man looks for something beyond his reach, his friends say he is looking for the pot of gold at the end of the rainbow.',
+    version: 2,
+    features: ['f0_mean_speech', 'f0_sd_speech', 'intensity_mean'],
+};
+
+// A goal whose f0_target component needs pitch features — /a/ produces
+// f0_mean_sustained and sentences/passages produce the speech pitch features,
+// so the flow's allowed-stimuli computation keeps the vowel and speech kinds
+// usable (issue #72).
 const GOAL = {
     id: 1,
     name: 'feminine voice',
@@ -76,7 +113,70 @@ const GOAL = {
             goal_type: 'f0_target',
             config: { target_f0_range: [180, 220] },
             weight: 1.0,
-            required_features: ['f0_mean_sustained'],
+            required_features: ['f0_mean_sustained', 'f0_mean_speech', 'f0_sd_speech'],
+        },
+    ],
+};
+
+// A zone_target goal whose scored feature is f0_sd_speech — produced by
+// sentences/passages, so those kinds become selectable.
+const ZONE_GOAL = {
+    id: 2,
+    name: 'androgyny',
+    composition: { strategy: 'weighted_sum' },
+    status: 'active',
+    baseline_session_id: null,
+    components: [
+        {
+            id: 2,
+            goal_type: 'zone_target',
+            config: { feature_id: 'f0_sd_speech' },
+            weight: 1.0,
+            required_features: ['f0_sd_speech'],
+        },
+    ],
+};
+
+// A goal with both components: allows /a/ (vowel) and sentences/passages.
+const MULTI_GOAL = {
+    id: 3,
+    name: 'multi',
+    composition: { strategy: 'weighted_sum' },
+    status: 'active',
+    baseline_session_id: null,
+    components: [
+        {
+            id: 1,
+            goal_type: 'f0_target',
+            config: { target_f0_range: [180, 220] },
+            weight: 1.0,
+            required_features: ['f0_mean_sustained', 'f0_mean_speech', 'f0_sd_speech'],
+        },
+        {
+            id: 2,
+            goal_type: 'zone_target',
+            config: { feature_id: 'f0_sd_speech' },
+            weight: 1.0,
+            required_features: ['f0_sd_speech'],
+        },
+    ],
+};
+
+// A resonance_trend goal needs f1_a/f2_a/f3_a — formants are vowel-only, so
+// only the vowel kind is selectable.
+const RESONANCE_GOAL = {
+    id: 4,
+    name: 'bright resonance',
+    composition: { strategy: 'weighted_sum' },
+    status: 'active',
+    baseline_session_id: null,
+    components: [
+        {
+            id: 4,
+            goal_type: 'resonance_trend',
+            config: { direction: 'brighter' },
+            weight: 1.0,
+            required_features: ['f1_a', 'f2_a', 'f3_a'],
         },
     ],
 };
@@ -84,7 +184,7 @@ const GOAL = {
 const SESSION = {
     id: 1,
     user_session_number: 1,
-    stimulus_set_version: 1,
+    stimulus_set_version: 2,
     raw_audio_opt_in: false,
     self_rating: null,
     status: 'pending',
@@ -113,6 +213,36 @@ function renderFlow() {
     );
 }
 
+// Mic gate → config: pick a kind, then a stimulus card, then start the session.
+async function selectStimulusAndStart(
+    user: ReturnType<typeof userEvent.setup>,
+    kind: string,
+    prompt: RegExp,
+) {
+    await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+    await waitFor(() =>
+        expect(screen.getByRole('button', { name: new RegExp(kind, 'i') })).toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole('button', { name: new RegExp(kind, 'i') }));
+    await user.click(screen.getByRole('radio', { name: prompt }));
+    await user.click(screen.getByRole('button', { name: /start session/i }));
+    await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+}
+
+// Runs the full recording sequence through the self-rating screen.
+async function runToRating(user: ReturnType<typeof userEvent.setup>) {
+    await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
+    for (let trial = 1; trial <= 3; trial++) {
+        await user.click(screen.getByRole('button', { name: /start recording/i }));
+        await user.click(screen.getByRole('button', { name: /stop recording/i }));
+        await user.click(screen.getByRole('button', { name: /use this recording/i }));
+        await waitFor(() => expect(mockUploadRecording).toHaveBeenCalledTimes(trial));
+    }
+    await waitFor(() =>
+        expect(screen.getByText(/how does your voice feel today/i)).toBeInTheDocument(),
+    );
+}
+
 describe('SessionFlow', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -128,20 +258,15 @@ describe('SessionFlow', () => {
         mockStartRecording.mockReturnValue(makeRecorder());
     });
 
-    it('runs three /a/ trials, then self-rating, then analysis', async () => {
+    it('runs three trials of the selected stimulus, then self-rating, then analysis', async () => {
         const user = userEvent.setup();
         renderFlow();
 
-        // Mic gate → raw-audio consent (default off) → trials
-        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
-        await waitFor(() =>
-            expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
-        );
-        await user.click(screen.getByRole('button', { name: /start session/i }));
-        await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+        // Mic gate → config (choose kind + stimulus) → trials
+        await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
 
-        // The flow explicitly requests V1 during dev (issue #71).
-        expect(mockListStimuli).toHaveBeenCalledWith(1);
+        // The flow requests the current stimulus set (V2, issue #72).
+        expect(mockListStimuli).toHaveBeenCalledWith(2);
 
         // Three trials, each a separate upload
         for (let trial = 1; trial <= 3; trial++) {
@@ -181,12 +306,7 @@ describe('SessionFlow', () => {
         mockStartRecording.mockReturnValue(makeRecorder(1)); // 1 s < 1.5 s minimum
         renderFlow();
 
-        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
-        await waitFor(() =>
-            expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
-        );
-        await user.click(screen.getByRole('button', { name: /start session/i }));
-        await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+        await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
 
         await user.click(screen.getByRole('button', { name: /start recording/i }));
         await user.click(screen.getByRole('button', { name: /stop recording/i }));
@@ -205,14 +325,33 @@ describe('SessionFlow', () => {
             name: /keep a copy of my recordings/i,
         });
         await user.click(toggle);
+        await user.click(screen.getByRole('button', { name: /vowel/i }));
+        await user.click(screen.getByRole('radio', { name: /sustain \/a\//i }));
         await user.click(screen.getByRole('button', { name: /start session/i }));
 
         await waitFor(() =>
-            expect(mockCreateSession).toHaveBeenCalledWith({ rawAudioOptIn: true }),
+            expect(mockCreateSession).toHaveBeenCalledWith({
+                rawAudioOptIn: true,
+                stimulusSetVersion: 2,
+            }),
         );
     });
 
-    it('defaults the raw-audio opt-in to off', async () => {
+    it('defaults the raw-audio opt-in to off and records the selected stimulus version', async () => {
+        const user = userEvent.setup();
+        renderFlow();
+
+        await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
+
+        await waitFor(() =>
+            expect(mockCreateSession).toHaveBeenCalledWith({
+                rawAudioOptIn: false,
+                stimulusSetVersion: 2,
+            }),
+        );
+    });
+
+    it('gates "Start session" on a stimulus selection', async () => {
         const user = userEvent.setup();
         renderFlow();
 
@@ -220,11 +359,141 @@ describe('SessionFlow', () => {
         await waitFor(() =>
             expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
         );
-        await user.click(screen.getByRole('button', { name: /start session/i }));
+
+        // No kind selected yet → no cards, no start.
+        expect(screen.getByRole('button', { name: /start session/i })).toBeDisabled();
+
+        // Kind selected but no stimulus → still disabled.
+        await user.click(screen.getByRole('button', { name: /vowel/i }));
+        expect(screen.getByRole('button', { name: /start session/i })).toBeDisabled();
+
+        // Stimulus selected → enabled.
+        await user.click(screen.getByRole('radio', { name: /sustain \/a\//i }));
+        expect(screen.getByRole('button', { name: /start session/i })).toBeEnabled();
+    });
+
+    it('shows only kinds present in the allowed stimuli', async () => {
+        // A resonance-only goal allows only /a/ (formants are vowel-only), so
+        // sentence/passage kinds must not appear.
+        mockListGoals.mockResolvedValue([RESONANCE_GOAL]);
+        const user = userEvent.setup();
+        renderFlow();
+
+        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /vowel/i })).toBeInTheDocument(),
+        );
+
+        expect(screen.getByRole('button', { name: /vowel/i })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /sentence/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /passage/i })).not.toBeInTheDocument();
+    });
+
+    it('clears the stimulus selection when switching kinds', async () => {
+        mockListStimuli.mockResolvedValue([A_STIMULUS, SENTENCE_STIMULUS]);
+        mockListGoals.mockResolvedValue([MULTI_GOAL]);
+        const user = userEvent.setup();
+        renderFlow();
+
+        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /vowel/i })).toBeInTheDocument(),
+        );
+
+        await user.click(screen.getByRole('button', { name: /vowel/i }));
+        await user.click(screen.getByRole('radio', { name: /sustain \/a\//i }));
+        expect(screen.getByRole('button', { name: /start session/i })).toBeEnabled();
+
+        // Switching kinds clears the stimulus selection, re-gating start.
+        await user.click(screen.getByRole('button', { name: /sentence/i }));
+        expect(screen.getByRole('button', { name: /start session/i })).toBeDisabled();
+    });
+
+    it('shows only allowed stimuli within a kind', async () => {
+        // /i/ produces f1_i/f2_i/f3_i, which no component of MULTI_GOAL needs,
+        // so it must not appear in the vowel card list even though it shares
+        // the kind with /a/.
+        mockListStimuli.mockResolvedValue([A_STIMULUS, I_STIMULUS, SENTENCE_STIMULUS]);
+        mockListGoals.mockResolvedValue([MULTI_GOAL]);
+        const user = userEvent.setup();
+        renderFlow();
+
+        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /vowel/i })).toBeInTheDocument(),
+        );
+        await user.click(screen.getByRole('button', { name: /vowel/i }));
+
+        expect(screen.getByRole('radio', { name: /sustain \/a\//i })).toBeInTheDocument();
+        expect(screen.queryByRole('radio', { name: /sustain \/i\//i })).not.toBeInTheDocument();
+    });
+
+    it('renders the selected sentence stimulus in the trial phase', async () => {
+        mockListStimuli.mockResolvedValue([SENTENCE_STIMULUS]);
+        mockListGoals.mockResolvedValue([ZONE_GOAL]);
+        const user = userEvent.setup();
+        renderFlow();
+
+        await selectStimulusAndStart(user, 'sentence', /read the following sentence/i);
+
+        // The trial renders the prompt + text via StimulusPrompt.
+        expect(screen.getByText('Read the following sentence.')).toBeInTheDocument();
+        expect(screen.getByText('The blue spot is on the key again.')).toBeInTheDocument();
+    });
+
+    it('truncates the passage preview with a read-more affordance', async () => {
+        mockListStimuli.mockResolvedValue([PASSAGE_STIMULUS]);
+        mockListGoals.mockResolvedValue([ZONE_GOAL]);
+        const user = userEvent.setup();
+        renderFlow();
+
+        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /passage/i })).toBeInTheDocument(),
+        );
+        await user.click(screen.getByRole('button', { name: /passage/i }));
+
+        // Preview is truncated (ends with …); the tail of the passage is hidden.
+        expect(screen.getByText(/…$/)).toBeInTheDocument();
+        expect(
+            screen.queryByText(/pot of gold at the end of the rainbow/i),
+        ).not.toBeInTheDocument();
+
+        // "Read more" expands the full text in place.
+        await user.click(screen.getByRole('button', { name: /read more/i }));
+        expect(screen.getByText(/pot of gold at the end of the rainbow/i)).toBeInTheDocument();
+    });
+
+    it('shows a best-practices blurb on the mic gate', () => {
+        renderFlow();
+
+        expect(screen.getByText(/find a quiet space/i)).toBeInTheDocument();
+        expect(screen.queryByText(/you'll sustain \/a\/ three times/i)).not.toBeInTheDocument();
+    });
+
+    it('shows generic analyzing copy', async () => {
+        let resolveAnalysis!: (value: Session) => void;
+        mockTriggerAnalysis.mockReturnValue(
+            new Promise<Session>((resolve) => {
+                resolveAnalysis = resolve;
+            }),
+        );
+        const user = userEvent.setup();
+        renderFlow();
+
+        await runToRating(user);
+        await user.click(screen.getByRole('button', { name: /5 of 7/i }));
+        await user.click(screen.getByRole('button', { name: /continue/i }));
 
         await waitFor(() =>
-            expect(mockCreateSession).toHaveBeenCalledWith({ rawAudioOptIn: false }),
+            expect(screen.getByText(/analyzing your recording/i)).toBeInTheDocument(),
         );
+        expect(
+            screen.queryByText(/measuring pitch, resonance, and quality/i),
+        ).not.toBeInTheDocument();
+
+        resolveAnalysis({ ...SESSION, status: 'analyzing' });
+        await waitFor(() => expect(screen.getByText(/session complete/i)).toBeInTheDocument());
     });
 
     it('shows a graceful denial message when mic access is refused', async () => {
@@ -246,17 +515,12 @@ describe('SessionFlow', () => {
             const user = userEvent.setup();
             renderFlow();
 
-            await user.click(screen.getByRole('button', { name: /allow microphone/i }));
-            await waitFor(() =>
-                expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
-            );
-            await user.click(screen.getByRole('button', { name: /start session/i }));
-            await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+            await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
 
             // Record a trial, but don't upload it.
             await user.click(screen.getByRole('button', { name: /start recording/i }));
             await user.click(screen.getByRole('button', { name: /stop recording/i }));
-            
+
             await user.click(screen.getByRole('button', { name: /re-record/i }));
             await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
         });
@@ -265,12 +529,7 @@ describe('SessionFlow', () => {
             const user = userEvent.setup();
             renderFlow();
 
-            await user.click(screen.getByRole('button', { name: /allow microphone/i }));
-            await waitFor(() =>
-                expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
-            );
-            await user.click(screen.getByRole('button', { name: /start session/i }));
-            await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+            await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
 
             // Record a trial, then re-record it.
             await user.click(screen.getByRole('button', { name: /start recording/i }));
@@ -297,9 +556,8 @@ describe('SessionFlow', () => {
                 name: /keep a copy of my recordings/i,
             });
             await user.click(toggle);
-            await waitFor(() =>
-                expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
-            );
+            await user.click(screen.getByRole('button', { name: /vowel/i }));
+            await user.click(screen.getByRole('radio', { name: /sustain \/a\//i }));
             await user.click(screen.getByRole('button', { name: /start session/i }));
             await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
 
@@ -316,12 +574,7 @@ describe('SessionFlow', () => {
             const user = userEvent.setup();
             renderFlow();
 
-            await user.click(screen.getByRole('button', { name: /allow microphone/i }));
-            await waitFor(() =>
-                expect(screen.getByRole('button', { name: /start session/i })).toBeInTheDocument(),
-            );
-            await user.click(screen.getByRole('button', { name: /start session/i }));
-            await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
+            await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
 
             // Record a trial and upload it.
             await user.click(screen.getByRole('button', { name: /start recording/i }));
