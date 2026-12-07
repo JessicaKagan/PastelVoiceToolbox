@@ -1,6 +1,6 @@
 # Pastel Voice Toolbox — Frontend
 
-React + TypeScript + Vite web app for the Voice Toolbox recording flow (M3): auth, onboarding (consent + goal wizard), and the guided session flow (mic gate → ×3 /a/ trials → self-rating → analyze).
+React + TypeScript + Vite web app for Pastel's recording flow (M3): auth, onboarding (consent + goal wizard), and the guided session flow (mic gate → stimulus selection → ×3 trials → self-rating → analyze).
 
 ## Tech stack
 
@@ -51,6 +51,17 @@ To run a single file:
 ```powershell
 npx vitest run src/audio/wav.test.ts
 ```
+
+## Terminology
+
+**"Stimulus" is code-facing (issue #72).** "Stimulus" is a speech/linguistics
+research term; in Pastel it means the entire bundle of metadata around a
+recording prompt (kind, prompt, text, features, version), not just an
+instance of recorded speech. There is no hard rule against ever showing the
+word, but as a rule we only use it in user-facing copy if we later write
+public-facing documentation about Pastel's technical workings. UI copy uses
+friendly terms: "practice prompt", "what you'll record", "vowel / sentence /
+passage".
 
 ## Project layout
 

@@ -27,6 +27,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Outlet } from 'react-router-dom';
 
+import { listGoals } from '../api/goals';
 import { getMe } from '../api/users';
 import { useAuth } from './AuthContext';
 
@@ -90,6 +91,34 @@ export function RequireConsent({ redirectTo = '/onboarding' }: GuardProps) {
     const needsReconsent =
         (meQuery.data?.consent_version ?? 0) < (meQuery.data?.current_consent_version ?? 0);
     if (needsReconsent) {
+        return <Navigate to={redirectTo} replace />;
+    }
+
+    return <Outlet />;
+}
+
+// Goal gate (issue #72): nested inside RequireConsent, this wraps the session
+// route. The session's allowed-stimuli computation needs at least one goal
+// with components to work from, so a user without one is sent to /onboarding.
+// Defense in depth — the product flow already forces goal creation at
+// onboarding.
+export function RequireGoal({ redirectTo = '/onboarding' }: GuardProps) {
+    const goalsQuery = useQuery({ queryKey: ['goals'], queryFn: listGoals });
+
+    if (goalsQuery.isLoading) {
+        return <Booting />;
+    }
+
+    if (goalsQuery.isError) {
+        return (
+            <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                Couldn't load your goals. Please try again.
+            </div>
+        );
+    }
+
+    const hasUsableGoal = (goalsQuery.data ?? []).some((goal) => goal.components.length > 0);
+    if (!hasUsableGoal) {
         return <Navigate to={redirectTo} replace />;
     }
 

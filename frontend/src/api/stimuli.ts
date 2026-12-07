@@ -3,10 +3,10 @@
 // DESIGN NOTES
 // ------------
 // - Stimulus IDs depend on DB seeding order — never hardcode them. The
-//   session flow finds the /a/ stimulus by kind + prompt text instead.
+//   session flow finds stimuli by kind + prompt text instead.
 // - `listStimuli(version)` filters to one stimulus set version (issue #71).
-//   The session flow explicitly requests V1 during dev so a newly seeded set
-//   doesn't leak into the flow; the new-stimuli UX is #66 work.
+//   The session flow requests the current set (V2, issue #72) so the new
+//   stimuli are selectable.
 
 import { api } from './client';
 

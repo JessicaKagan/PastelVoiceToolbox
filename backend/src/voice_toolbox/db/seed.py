@@ -18,7 +18,12 @@ GOAL_TYPES = [
         "name": "f0_target",
         "progress_shape": "directional",
         # Sustained /a/ pitch — matches the M3 session protocol (M3 e2e fix).
-        "required_features": ["f0_mean_sustained"],
+        # Mirrors goals/types.py: the coupling contract declares the features
+        # the goal is about (pitch in sustained + connected speech), so a pitch
+        # goal user can practice sentences/passages (issue #72). The DB row is
+        # reference data only — the API resolves required_features from the
+        # in-memory registry, so keep the two in sync.
+        "required_features": ["f0_mean_sustained", "f0_mean_speech", "f0_sd_speech"],
         "config_schema": {
             "type": "object",
             "properties": {

@@ -1,6 +1,6 @@
 # Pastel Voice Toolbox — Backend (Analysis Core)
 
-The **measurement layer** of Voice Toolbox: a goal-agnostic acoustic feature
+The **measurement layer** of Pastel: a goal-agnostic acoustic feature
 extraction pipeline built on [Parselmouth](https://parselmouth.readthedocs.io/)
 (Praat in Python). It takes audio recordings, validates their quality,
 extracts the v1 feature set, aggregates repeated trials, and emits
@@ -257,14 +257,25 @@ src/voice_toolbox/
   algorithms are methods on `Sound`. See `features/catalog.py`.
 - **Stimulus versioning:** stimuli are immutable and versioned. Changing a
   prompt requires a new version; never edit in place. See `stimuli.py`.
+- **"Stimulus" is code-facing (issue #72):** "stimulus" is a
+  speech/linguistics research term; in Pastel it means the entire bundle of
+  metadata around a recording prompt (kind, prompt, text, features, version),
+  not just an instance of recorded speech. There is no hard rule against ever
+  showing the word, but as a rule we only use it in user-facing copy if we
+  later write public-facing documentation about Pastel's technical workings.
+  UI copy uses friendly terms: "practice prompt", "what you'll record",
+  "vowel / sentence / passage".
 - **Goal–stimulus coupling (issue #73):** each stimulus advertises the
   features it produces (`GET /stimuli` → `features`, resolved from the code
   registry via `match_stimulus`), and each goal component advertises the
   features it needs to score (`GET /goals` → `required_features`, resolved
   from the goal-type registry; `zone_target` resolves to `config["feature_id"]`).
   The frontend compares the two to compute which stimuli a user may use in a
-  session — a stimulus is allowed if it produces the required features of at
-  least one component of the user's goals.
+  session — a stimulus is allowed if it produces **at least one** feature that
+  any component of the user's goals requires (union overlap). A goal type
+  declares the features it is *about* (e.g. `f0_target` declares both sustained
+  and speech pitch), so a pitch goal user can practice sentences/passages
+  (issue #72).
 - **Quality outcomes:** each check returns PASS / FLAG / REJECT. REJECT stops
   the pipeline; FLAG proceeds with a caveat recorded on the report.
 - **Provenance:** every `FeatureVector` records `extractor_version` and the

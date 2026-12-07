@@ -1,37 +1,43 @@
-// Session flow (M3 ticket §9).
+// Session flow (M3 ticket §9; issue #72 stimulus selection).
 //
 // DESIGN NOTES
 // ------------
 // - The frontend guides and captures; the backend measures. Client-side
 //   checks are basic only (duration ≥ 1.5 s, not silent) — the authoritative
 //   quality assessment is server-side (M4 report).
-// - ×3 /a/ trials always (M3 §12): the /a/ stimulus is found from the fetched
-//   set by kind + prompt text (never hardcode stimulus IDs), then repeated 3×.
+// - The user picks which stimulus to record before starting (issue #72): the
+//   `config` phase (formerly `consent`) hosts a two-step selection — first a
+//   kind (vowel / sentence / passage), then a specific stimulus within that
+//   kind — plus the raw-audio opt-in. The session records 3 trials of the
+//   selected stimulus.
 // - Goal–stimulus coupling (issue #73): only stimuli that produce the features
 //   the user's goals need are allowed. The allowed set is computed from the
 //   user's goals (each component's effective required features) and the
-//   stimulus list (each stimulus's produced features); the /a/ lookup runs
-//   against that allowed set. The product flow guarantees a goal exists here
-//   (onboarding forces creation), so an empty goals list is an error state.
+//   stimulus list (each stimulus's produced features); the config screen
+//   derives the selectable kinds and stimuli from that allowed set. The
+//   RequireGoal route guard (auth/guards.tsx) guarantees a goal with
+//   components exists before the session screen is reachable, so an empty
+//   goals list is an error state.
 // - Each trial is a separate upload; a failed client-side check re-records
 //   the same trial rather than advancing.
 // - The mic stream and recorder are cleaned up on unmount (stop tracks, close
 //   the AudioContext) so the mic light turns off when leaving the screen.
-// - Raw-audio opt-in (M5 §5.2): a consent step between mic access and the
-//   trials lets the user choose whether to keep a copy of the recordings
-//   (default off). The choice is sent as `raw_audio_opt_in` at session
-//   creation.
-// - When we add new stimuli to Pastel (see issues #21 and #44 for related work),
-//   we'll need to replace the hardcoded aStimulus checks and trial instructions in this component.
+// - Raw-audio opt-in (M5 §5.2): the config screen lets the user choose whether
+//   to keep a copy of the recordings (default off). The choice is sent as
+//   `raw_audio_opt_in` at session creation.
+// - "Stimulus" is code-facing (plans/issue-72-session-stimulus-selection.md
+//   §3); user-facing copy uses friendly terms ("practice prompt", "vowel /
+//   sentence / passage").
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { cn } from 'cn';
 
 import { ApiError } from '../api/client';
 import { listGoals } from '../api/goals';
 import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
-import { listStimuli } from '../api/stimuli';
+import { listStimuli, type Stimulus } from '../api/stimuli';
 import { requestMicrophone, startRecording } from '../audio/capture';
 import type { Recorder } from '../audio/capture';
 import { encodeWav } from '../audio/wav';
@@ -41,19 +47,110 @@ import { allowedStimuli } from '../lib/allowedStimuli';
 import { rms } from '../lib/stats';
 import { SelfRating } from './SelfRating';
 import { RecordingReview } from './RecordingReview';
+import { StimulusPrompt } from './StimulusPrompt';
 
 const TRIAL_COUNT = 3;
 // Mirrors backend MIN_DURATION_SECONDS["vowel"] (quality/checks.py).
 const MIN_DURATION_SECONDS = 1.5;
 // Below this RMS the recording is effectively silent.
 const MIN_RMS = 0.01;
+// The current stimulus set (V2, issue #71): the config screen needs the full
+// current set so the user can pick any allowed stimulus, not just /a/.
+const CURRENT_STIMULUS_SET_VERSION = 2;
+// Passage cards preview the first N characters, with a "read more" affordance
+// that expands the full text in place (issue #72 §3).
+const PASSAGE_PREVIEW_LENGTH = 120;
+
+// Friendly labels for the code-facing kind values (issue #72 §3).
+const KIND_LABELS: Record<string, string> = {
+    vowel: 'Vowel',
+    sentence: 'Sentence',
+    passage: 'Passage',
+};
 
 /** Each stage of the user's session workflow. */
-type SessionPhase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
+type SessionPhase = 'mic' | 'config' | 'trials' | 'rating' | 'analyzing' | 'done';
 
 /** Substages of the trial phase of a session, as implemented in https://github.com/JessicaKagan/PastelVoiceToolbox/issues/51. */
 type TrialPhase = 'idle' | 'recording' | 'review';
 type PendingRecording = { blob: Blob; url: string };
+
+// A selectable card for one stimulus in the config phase (issue #72 §3):
+// title = prompt, body = text (sentence/passage), selected state = primary
+// border + check indicator, whole card clickable. The card is a <label>
+// wrapping a visually-hidden native radio (real radio semantics, no nested
+// interactive elements); the passage "read more" button is a DOM sibling of
+// the label, so expanding the text never toggles the selection.
+function StimulusCard({
+    stimulus,
+    selected,
+    onSelect,
+}: {
+    stimulus: Stimulus;
+    selected: boolean;
+    onSelect: () => void;
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const text = stimulus.text;
+    const isPassage = stimulus.kind === 'passage';
+    const showReadMore = isPassage && text !== null && text.length > PASSAGE_PREVIEW_LENGTH;
+    const body = showReadMore && !expanded ? `${text!.slice(0, PASSAGE_PREVIEW_LENGTH)}…` : text;
+
+    return (
+        <div
+            className={cn(
+                'flex flex-col gap-1 rounded-lg border p-3 transition-colors hover:bg-muted',
+                selected ? 'border-primary ring-1 ring-primary' : 'border-border',
+            )}
+        >
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                    type="radio"
+                    name="stimulus"
+                    className="sr-only"
+                    checked={selected}
+                    onChange={onSelect}
+                />
+                <span
+                    aria-hidden="true"
+                    className={cn(
+                        'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
+                        selected
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border',
+                    )}
+                >
+                    {selected && (
+                        <svg viewBox="0 0 16 16" fill="none" className="size-3">
+                            <path
+                                d="M3.5 8.5l3 3 6-6"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                        </svg>
+                    )}
+                </span>
+                <span className="flex flex-col gap-1">
+                    <span className="font-medium">{stimulus.prompt_text}</span>
+                    {text !== null && (
+                        <span className="text-muted-foreground">{body}</span>
+                    )}
+                </span>
+            </label>
+            {showReadMore && (
+                <button
+                    type="button"
+                    className="self-start pl-6 text-left text-xs text-primary hover:underline"
+                    onClick={() => setExpanded((value) => !value)}
+                >
+                    {expanded ? 'Read less' : 'Read more'}
+                </button>
+            )}
+        </div>
+    );
+}
 
 export function SessionFlow() {
     const [sessionPhase, setSessionPhase] = useState<SessionPhase>('mic');
@@ -63,6 +160,11 @@ export function SessionFlow() {
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [sessionId, setSessionId] = useState<number | null>(null);
     const [trialIndex, setTrialIndex] = useState(0);
+
+    // Two-step selection state (issue #72 §3): the chosen kind reveals the
+    // card list; the chosen stimulus is what the session records.
+    const [selectedKind, setSelectedKind] = useState<string | null>(null);
+    const [selectedStimulus, setSelectedStimulus] = useState<Stimulus | null>(null);
 
     const [isStartingSession, setIsStartingSession] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -74,28 +176,31 @@ export function SessionFlow() {
     const [flowError, setFlowError] = useState<string | null>(null);
     const recorderRef = useRef<Recorder | null>(null);
 
+    // The config screen needs goals + stimuli loaded (the allowed-stimuli
+    // computation needs both), so the queries are enabled from the config
+    // phase onward rather than only at trials (issue #72 §3).
     const stimuliQuery = useQuery({
-        queryKey: ['stimuli', 1],
-        // Explicitly request V1 during dev (issue #71): V2 is seeded but the
-        // session flow still records /a/ until the new-stimuli UX lands (#66).
-        queryFn: () => listStimuli(1),
-        enabled: sessionPhase === 'trials',
+        queryKey: ['stimuli'],
+        queryFn: () => listStimuli(CURRENT_STIMULUS_SET_VERSION),
+        enabled: sessionPhase === 'config' || sessionPhase === 'trials',
     });
 
     const goalsQuery = useQuery({
         queryKey: ['goals'],
         queryFn: listGoals,
-        enabled: sessionPhase === 'trials',
+        enabled: sessionPhase === 'config' || sessionPhase === 'trials',
     });
 
     // Issue #73: only stimuli that produce the features the user's goals need
-    // are allowed. The product flow guarantees a goal exists here (onboarding
-    // forces creation; there is no goal deletion), so an empty goals list is
-    // treated as an error in the trials render below.
+    // are allowed. The RequireGoal route guard guarantees a goal with
+    // components exists before the session screen is reachable, so an empty
+    // goals list is treated as an error in the config render below.
     const allowedStimuliList = allowedStimuli(goalsQuery.data ?? [], stimuliQuery.data ?? []);
-    const aStimulus = allowedStimuliList.find(
-        (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
-    );
+    const kinds = [...new Set(allowedStimuliList.map((stimulus) => stimulus.kind))];
+    const kindStimuli =
+        selectedKind === null
+            ? []
+            : allowedStimuliList.filter((stimulus) => stimulus.kind === selectedKind);
 
     // Cleanup on unmount: stop the recorder and release the mic.
     useEffect(() => {
@@ -119,7 +224,7 @@ export function SessionFlow() {
         try {
             const micStream = await requestMicrophone();
             setStream(micStream);
-            setSessionPhase('consent');
+            setSessionPhase('config');
         } catch {
             setMicError(
                 'Microphone access was denied. Please allow it in your browser and try again.',
@@ -128,10 +233,14 @@ export function SessionFlow() {
     };
 
     const handleStartSession = async () => {
+        if (selectedStimulus === null) return;
         setFlowError(null);
         setIsStartingSession(true);
         try {
-            const session = await createSession({ rawAudioOptIn: keepRecordings });
+            const session = await createSession({
+                rawAudioOptIn: keepRecordings,
+                stimulusSetVersion: selectedStimulus.version,
+            });
             setSessionId(session.id);
             setSessionPhase('trials');
             setTrialPhase('idle');
@@ -177,7 +286,7 @@ export function SessionFlow() {
             return;
         }
 
-        if (sessionId === null || aStimulus === undefined) return;
+        if (sessionId === null || selectedStimulus === null) return;
 
         const wavBlob = encodeWav(result.samples, result.sampleRate);
         const wavURL = URL.createObjectURL(wavBlob);
@@ -212,11 +321,11 @@ export function SessionFlow() {
     };
 
     const handleUploadFromReview = async () => {
-        if (sessionId === null || pendingRecording === null || aStimulus === undefined) return;
+        if (sessionId === null || pendingRecording === null || selectedStimulus === null) return;
 
         setIsUploading(true);
         try {
-            await uploadRecording(sessionId, aStimulus.id, pendingRecording.blob);
+            await uploadRecording(sessionId, selectedStimulus.id, pendingRecording.blob);
 
             if (trialIndex + 1 >= TRIAL_COUNT) {
                 setSessionPhase('rating');
@@ -249,8 +358,8 @@ export function SessionFlow() {
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
                         <p className="text-sm text-muted-foreground">
-                            You'll sustain /a/ three times. Recordings are analyzed and discarded by
-                            default.
+                            Find a quiet space and speak at a comfortable volume. Recordings are
+                            analyzed and discarded by default.
                         </p>
                         {micError && (
                             <p role="alert" aria-live="polite" className="text-sm text-destructive">
@@ -264,20 +373,71 @@ export function SessionFlow() {
         );
     }
 
-    if (sessionPhase === 'consent') {
+    if (sessionPhase === 'config') {
+        if (stimuliQuery.isLoading || goalsQuery.isLoading) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
+                    Loading…
+                </div>
+            );
+        }
+        if (goalsQuery.isError || (goalsQuery.data?.length ?? 0) === 0) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                    Couldn't load your goals. Please try again.
+                </div>
+            );
+        }
+        if (stimuliQuery.isError || allowedStimuliList.length === 0) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                    Couldn't load the practice prompts. Please try again.
+                </div>
+            );
+        }
         return (
             <div className="flex min-h-svh items-center justify-center p-4">
                 <Card className="w-full max-w-md">
                     <CardHeader>
-                        <CardTitle>Keep your recordings?</CardTitle>
-                        <CardDescription>Choose what happens to your audio</CardDescription>
+                        <CardTitle>Set up your session</CardTitle>
+                        <CardDescription>Choose what you'll record</CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
-                        <p className="text-sm text-muted-foreground">
-                            By default we analyze your recordings, keep the measurements, and then
-                            delete the audio. Turn this on if you'd like us to keep a copy of the
-                            recordings too.
-                        </p>
+                        <div className="flex flex-col gap-2">
+                            <p className="text-sm font-medium">1. Choose a type</p>
+                            <div className="flex flex-wrap gap-2">
+                                {kinds.map((kind) => (
+                                    <Button
+                                        key={kind}
+                                        variant={selectedKind === kind ? 'default' : 'outline'}
+                                        onClick={() => {
+                                            setSelectedKind(kind);
+                                            // Switching kinds clears the stimulus selection.
+                                            setSelectedStimulus(null);
+                                        }}
+                                    >
+                                        {KIND_LABELS[kind] ?? kind}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {selectedKind !== null && (
+                            <div className="flex flex-col gap-2">
+                                <p className="text-sm font-medium">2. Choose a prompt</p>
+                                <div className="flex flex-col gap-2">
+                                    {kindStimuli.map((stimulus) => (
+                                        <StimulusCard
+                                            key={stimulus.id}
+                                            stimulus={stimulus}
+                                            selected={selectedStimulus?.id === stimulus.id}
+                                            onSelect={() => setSelectedStimulus(stimulus)}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         <label className="flex items-center gap-2 text-sm">
                             <input
                                 type="checkbox"
@@ -291,7 +451,10 @@ export function SessionFlow() {
                                 {flowError}
                             </p>
                         )}
-                        <Button onClick={handleStartSession} disabled={isStartingSession}>
+                        <Button
+                            onClick={handleStartSession}
+                            disabled={isStartingSession || selectedStimulus === null}
+                        >
                             {isStartingSession ? 'Starting…' : 'Start session'}
                         </Button>
                     </CardContent>
@@ -315,7 +478,7 @@ export function SessionFlow() {
                 </div>
             );
         }
-        if (stimuliQuery.isError || aStimulus === undefined) {
+        if (stimuliQuery.isError || selectedStimulus === null) {
             return (
                 <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
                     Couldn't load the practice prompts. Please try again.
@@ -326,16 +489,12 @@ export function SessionFlow() {
             <div className="flex min-h-svh items-center justify-center p-4">
                 <Card className="w-full max-w-md">
                     <CardHeader>
-                        <CardTitle>Sustain /a/</CardTitle>
-                        <CardDescription>
+                        <CardTitle>
                             Trial {trialIndex + 1} of {TRIAL_COUNT}
-                        </CardDescription>
+                        </CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
-                        {/* FUTURE: When we add more stimuli, the instructions will need to be un-hardcoded. */}
-                        <p className="text-sm text-muted-foreground">
-                            Take a breath, then sustain a steady /a/ for a few seconds.
-                        </p>
+                        <StimulusPrompt stimulus={selectedStimulus} />
                         {flowError && (
                             <p role="alert" aria-live="polite" className="text-sm text-destructive">
                                 {flowError}
@@ -373,9 +532,7 @@ export function SessionFlow() {
             <div className="flex min-h-svh items-center justify-center p-4 text-center">
                 <div>
                     <h1 className="text-2xl font-semibold">Analyzing…</h1>
-                    <p className="mt-2 text-muted-foreground">
-                        Measuring pitch, resonance, and quality.
-                    </p>
+                    <p className="mt-2 text-muted-foreground">Analyzing your recording…</p>
                 </div>
             </div>
         );
