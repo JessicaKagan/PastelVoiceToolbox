@@ -8,16 +8,14 @@
 //   subset. Using the real API types (unlike `stats.ts`, which is generic
 //   math) keeps this coupled to the structures it reasons about, so a schema
 //   change surfaces here as a type error instead of silent drift.
-// - Rule: a stimulus is allowed if it produces the required features of at
-//   least one component across the user's goals. This is per-component "any",
-//   not per-goal "all": the androgyny goal's features span sustained + speech
-//   stimuli that no single stimulus produces, so "all" would exclude every
-//   stimulus. A session that scores only some components is valid (missing
-//   features score 0.0 on the backend).
+// - Rule: a stimulus is allowed if it produces AT LEAST ONE feature that any
+//   component across the user's goals requires (union overlap). A goal type
+//   declares the features it is *about* (e.g. f0_target declares both
+//   sustained and speech pitch), and any stimulus that exercises one of them
+//   is usable.
 // - Empty goals → no allowed stimuli. The product flow guarantees a user at
-//   the session screen has a goal (onboarding forces creation; when goal
-//   deletion is supported, users will require a goal to start a session, 
-//   so callers will need to handle the no-goals case explicitly.
+//   the session screen has a goal (onboarding forces creation; the RequireGoal
+//   route guard enforces it), so callers treat the no-goals case as an error.
 
 import type { Goal } from '../api/goals';
 import type { Stimulus } from '../api/stimuli';
@@ -25,21 +23,17 @@ import type { Stimulus } from '../api/stimuli';
 /**
  * The subset of `stimuli` the user may use, given their goals.
  *
- * A stimulus is allowed when it produces the required features of at least
- * one goal component. With no goals, no stimulus is allowed.
+ * A stimulus is allowed when it produces at least one feature that any goal
+ * component requires. With no goals, no stimulus is allowed.
  */
 export function allowedStimuli(goals: Goal[], stimuli: Stimulus[]): Stimulus[] {
-    const requiredSets = goals
-        .flatMap((goal) => goal.components)
-        .map((component) => new Set(component.required_features));
+    const required = new Set(
+        goals
+            .flatMap((goal) => goal.components)
+            .flatMap((component) => component.required_features),
+    );
 
-    return stimuli.filter((stimulus) => {
-        const produced = new Set(stimulus.features);
-        return requiredSets.some((required) => {
-            for (const feature of required) {
-                if (!produced.has(feature)) return false;
-            }
-            return true;
-        });
-    });
+    return stimuli.filter((stimulus) =>
+        stimulus.features.some((feature) => required.has(feature)),
+    );
 }

@@ -1,4 +1,5 @@
-// Tests for the allowed-stimuli computation (issue #73).
+// Tests for the allowed-stimuli computation (issue #73; union-overlap rule
+// clarified in issue #72).
 
 import { describe, expect, it } from 'vitest';
 
@@ -31,6 +32,14 @@ const sentence: Stimulus = {
     version: 2,
     features: ['f0_mean_speech', 'f0_sd_speech', 'intensity_mean'],
 };
+const passage: Stimulus = {
+    id: 4,
+    kind: 'passage',
+    prompt_text: 'Read the following passage.',
+    text: 'The rainbow passage.',
+    version: 2,
+    features: ['f0_mean_speech', 'f0_sd_speech', 'intensity_mean'],
+};
 
 function goal(components: Goal['components']): Goal {
     return {
@@ -43,13 +52,43 @@ function goal(components: Goal['components']): Goal {
     };
 }
 
+// f0_target declares pitch in both sustained and connected speech (issue #72).
 const f0TargetGoal = goal([
     {
         id: 1,
         goal_type: 'f0_target',
         config: { target_f0_range: [180, 220] },
         weight: 1.0,
-        required_features: ['f0_mean_sustained'],
+        required_features: ['f0_mean_sustained', 'f0_mean_speech', 'f0_sd_speech'],
+    },
+]);
+
+// resonance_trend is vowel-only: formants aren't produced by speech stimuli.
+const resonanceGoal = goal([
+    {
+        id: 2,
+        goal_type: 'resonance_trend',
+        config: { direction: 'brighter' },
+        weight: 1.0,
+        required_features: ['f1_a', 'f2_a', 'f3_a'],
+    },
+]);
+
+// The reported issue #72 case: raise pitch + brighten resonance.
+const pitchResonanceGoal = goal([
+    {
+        id: 1,
+        goal_type: 'f0_target',
+        config: { target_f0_range: [180, 220] },
+        weight: 1.0,
+        required_features: ['f0_mean_sustained', 'f0_mean_speech', 'f0_sd_speech'],
+    },
+    {
+        id: 2,
+        goal_type: 'resonance_trend',
+        config: { direction: 'brighter' },
+        weight: 1.0,
+        required_features: ['f1_a', 'f2_a', 'f3_a'],
     },
 ]);
 
@@ -80,9 +119,9 @@ const androgynyGoal = goal([
 ]);
 
 describe('allowedStimuli', () => {
-    it('allows a stimulus that covers a goal component', () => {
-        const allowed = allowedStimuli([f0TargetGoal], [aVowel, iVowel, sentence]);
-        expect(allowed).toEqual([aVowel]);
+    it('allows a stimulus that produces any required feature', () => {
+        const allowed = allowedStimuli([f0TargetGoal], [aVowel, iVowel, sentence, passage]);
+        expect(allowed).toEqual([aVowel, sentence, passage]);
     });
 
     it('allows no stimuli when the user has no goals', () => {
@@ -92,22 +131,22 @@ describe('allowedStimuli', () => {
         expect(allowedStimuli([], stimuli)).toEqual([]);
     });
 
-    it('allows /a/ AND sentences for the androgyny goal (per-component any)', () => {
+    it('allows /a/ AND sentences/passages for the androgyny goal', () => {
         // No single stimulus produces all three androgyny features, so the
-        // rule must be per-component: /a/ covers f0 + f2, sentences cover
+        // rule is union overlap: /a/ covers f0 + f2, sentences/passages cover
         // f0_sd_speech. /i/ covers none.
-        const allowed = allowedStimuli([androgynyGoal], [aVowel, iVowel, sentence]);
-        expect(allowed).toEqual([aVowel, sentence]);
+        const allowed = allowedStimuli([androgynyGoal], [aVowel, iVowel, sentence, passage]);
+        expect(allowed).toEqual([aVowel, sentence, passage]);
     });
 
-    it('excludes a stimulus that covers no component', () => {
-        const allowed = allowedStimuli([f0TargetGoal], [iVowel, sentence]);
+    it('excludes a stimulus that produces no required feature', () => {
+        const allowed = allowedStimuli([f0TargetGoal], [iVowel]);
         expect(allowed).toEqual([]);
     });
 
-    it('allows a stimulus covering all of one component even if it misses another', () => {
+    it('allows a stimulus producing any feature of one component even if it misses another', () => {
         // A multi-component goal: the stimulus must satisfy at least one
-        // component in full, not every component.
+        // component's features in part, not every component.
         const multiComponentGoal = goal([
             {
                 id: 1,
@@ -126,6 +165,39 @@ describe('allowedStimuli', () => {
         ]);
         const allowed = allowedStimuli([multiComponentGoal], [aVowel, sentence]);
         expect(allowed).toEqual([aVowel, sentence]);
+    });
+
+    it('allows a stimulus that covers only part of a component (union overlap, not all-of-component)', () => {
+        // A component that needs both sustained AND speech pitch: no single
+        // stimulus produces both, so the per-component "all" rule would
+        // exclude everything. Union overlap keeps any stimulus that produces
+        // at least one required feature. This test discriminates the two
+        // rules — it fails under per-component "all".
+        const pitchGoal = goal([
+            {
+                id: 1,
+                goal_type: 'f0_target',
+                config: { target_f0_range: [180, 220] },
+                weight: 1.0,
+                required_features: ['f0_mean_sustained', 'f0_mean_speech'],
+            },
+        ]);
+        const allowed = allowedStimuli([pitchGoal], [aVowel, sentence]);
+        expect(allowed).toEqual([aVowel, sentence]);
+    });
+
+    it('allows sentences/passages for a pitch + resonance goal (issue #72)', () => {
+        // The reported bug: a user raising pitch (f0_target) and brightening
+        // resonance (resonance_trend) could only select /a/. With the expanded
+        // f0_target features and union overlap, the speech stimuli appear too.
+        const allowed = allowedStimuli([pitchResonanceGoal], [aVowel, iVowel, sentence, passage]);
+        expect(allowed).toEqual([aVowel, sentence, passage]);
+    });
+
+    it('keeps a resonance-only goal vowel-only', () => {
+        // Formants are vowel-only: speech stimuli don't produce f1_a/f2_a/f3_a.
+        const allowed = allowedStimuli([resonanceGoal], [aVowel, iVowel, sentence, passage]);
+        expect(allowed).toEqual([aVowel]);
     });
 
     it('does not mutate the inputs', () => {
