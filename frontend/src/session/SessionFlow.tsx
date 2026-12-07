@@ -1,37 +1,43 @@
-// Session flow (M3 ticket §9).
+// Session flow (M3 ticket §9; issue #72 stimulus selection).
 //
 // DESIGN NOTES
 // ------------
 // - The frontend guides and captures; the backend measures. Client-side
 //   checks are basic only (duration ≥ 1.5 s, not silent) — the authoritative
 //   quality assessment is server-side (M4 report).
-// - ×3 /a/ trials always (M3 §12): the /a/ stimulus is found from the fetched
-//   set by kind + prompt text (never hardcode stimulus IDs), then repeated 3×.
+// - The user picks which stimulus to record before starting (issue #72): the
+//   `config` phase (formerly `consent`) hosts a two-step selection — first a
+//   kind (vowel / sentence / passage), then a specific stimulus within that
+//   kind — plus the raw-audio opt-in. The session records 3 trials of the
+//   selected stimulus.
 // - Goal–stimulus coupling (issue #73): only stimuli that produce the features
 //   the user's goals need are allowed. The allowed set is computed from the
 //   user's goals (each component's effective required features) and the
-//   stimulus list (each stimulus's produced features); the /a/ lookup runs
-//   against that allowed set. The product flow guarantees a goal exists here
-//   (onboarding forces creation), so an empty goals list is an error state.
+//   stimulus list (each stimulus's produced features); the config screen
+//   derives the selectable kinds and stimuli from that allowed set. The
+//   RequireGoal route guard (auth/guards.tsx) guarantees a goal with
+//   components exists before the session screen is reachable, so an empty
+//   goals list is an error state.
 // - Each trial is a separate upload; a failed client-side check re-records
 //   the same trial rather than advancing.
 // - The mic stream and recorder are cleaned up on unmount (stop tracks, close
 //   the AudioContext) so the mic light turns off when leaving the screen.
-// - Raw-audio opt-in (M5 §5.2): a consent step between mic access and the
-//   trials lets the user choose whether to keep a copy of the recordings
-//   (default off). The choice is sent as `raw_audio_opt_in` at session
-//   creation.
-// - When we add new stimuli to Pastel (see issues #21 and #44 for related work),
-//   we'll need to replace the hardcoded aStimulus checks and trial instructions in this component.
+// - Raw-audio opt-in (M5 §5.2): the config screen lets the user choose whether
+//   to keep a copy of the recordings (default off). The choice is sent as
+//   `raw_audio_opt_in` at session creation.
+// - "Stimulus" is code-facing (plans/issue-72-session-stimulus-selection.md
+//   §3); user-facing copy uses friendly terms ("practice prompt", "vowel /
+//   sentence / passage").
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { cn } from 'cn';
 
 import { ApiError } from '../api/client';
 import { listGoals } from '../api/goals';
 import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
-import { listStimuli } from '../api/stimuli';
+import { listStimuli, type Stimulus } from '../api/stimuli';
 import { requestMicrophone, startRecording } from '../audio/capture';
 import type { Recorder } from '../audio/capture';
 import { encodeWav } from '../audio/wav';
@@ -41,6 +47,7 @@ import { allowedStimuli } from '../lib/allowedStimuli';
 import { rms } from '../lib/stats';
 import { SelfRating } from './SelfRating';
 import { RecordingReview } from './RecordingReview';
+import { StimulusPrompt } from './StimulusPrompt';
 
 const TRIAL_COUNT = 3;
 // Mirrors backend MIN_DURATION_SECONDS["vowel"] (quality/checks.py).
@@ -62,7 +69,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 /** Each stage of the user's session workflow. */
-type SessionPhase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
+type SessionPhase = 'mic' | 'config' | 'trials' | 'rating' | 'analyzing' | 'done';
 
 /** Substages of the trial phase of a session, as implemented in https://github.com/JessicaKagan/PastelVoiceToolbox/issues/51. */
 type TrialPhase = 'idle' | 'recording' | 'review';
@@ -185,13 +192,15 @@ export function SessionFlow() {
     });
 
     // Issue #73: only stimuli that produce the features the user's goals need
-    // are allowed. The product flow guarantees a goal exists here (onboarding
-    // forces creation; there is no goal deletion), so an empty goals list is
-    // treated as an error in the trials render below.
+    // are allowed. The RequireGoal route guard guarantees a goal with
+    // components exists before the session screen is reachable, so an empty
+    // goals list is treated as an error in the config render below.
     const allowedStimuliList = allowedStimuli(goalsQuery.data ?? [], stimuliQuery.data ?? []);
-    const aStimulus = allowedStimuliList.find(
-        (stimulus) => stimulus.kind === 'vowel' && stimulus.prompt_text === 'Sustain /a/',
-    );
+    const kinds = [...new Set(allowedStimuliList.map((stimulus) => stimulus.kind))];
+    const kindStimuli =
+        selectedKind === null
+            ? []
+            : allowedStimuliList.filter((stimulus) => stimulus.kind === selectedKind);
 
     // Cleanup on unmount: stop the recorder and release the mic.
     useEffect(() => {
@@ -312,11 +321,11 @@ export function SessionFlow() {
     };
 
     const handleUploadFromReview = async () => {
-        if (sessionId === null || pendingRecording === null || aStimulus === undefined) return;
+        if (sessionId === null || pendingRecording === null || selectedStimulus === null) return;
 
         setIsUploading(true);
         try {
-            await uploadRecording(sessionId, aStimulus.id, pendingRecording.blob);
+            await uploadRecording(sessionId, selectedStimulus.id, pendingRecording.blob);
 
             if (trialIndex + 1 >= TRIAL_COUNT) {
                 setSessionPhase('rating');
@@ -349,8 +358,8 @@ export function SessionFlow() {
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
                         <p className="text-sm text-muted-foreground">
-                            You'll sustain /a/ three times. Recordings are analyzed and discarded by
-                            default.
+                            Find a quiet space and speak at a comfortable volume. Recordings are
+                            analyzed and discarded by default.
                         </p>
                         {micError && (
                             <p role="alert" aria-live="polite" className="text-sm text-destructive">
@@ -469,7 +478,7 @@ export function SessionFlow() {
                 </div>
             );
         }
-        if (stimuliQuery.isError || aStimulus === undefined) {
+        if (stimuliQuery.isError || selectedStimulus === null) {
             return (
                 <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
                     Couldn't load the practice prompts. Please try again.
@@ -480,16 +489,12 @@ export function SessionFlow() {
             <div className="flex min-h-svh items-center justify-center p-4">
                 <Card className="w-full max-w-md">
                     <CardHeader>
-                        <CardTitle>Sustain /a/</CardTitle>
-                        <CardDescription>
+                        <CardTitle>
                             Trial {trialIndex + 1} of {TRIAL_COUNT}
-                        </CardDescription>
+                        </CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
-                        {/* FUTURE: When we add more stimuli, the instructions will need to be un-hardcoded. */}
-                        <p className="text-sm text-muted-foreground">
-                            Take a breath, then sustain a steady /a/ for a few seconds.
-                        </p>
+                        <StimulusPrompt stimulus={selectedStimulus} />
                         {flowError && (
                             <p role="alert" aria-live="polite" className="text-sm text-destructive">
                                 {flowError}
@@ -527,9 +532,7 @@ export function SessionFlow() {
             <div className="flex min-h-svh items-center justify-center p-4 text-center">
                 <div>
                     <h1 className="text-2xl font-semibold">Analyzing…</h1>
-                    <p className="mt-2 text-muted-foreground">
-                        Measuring pitch, resonance, and quality.
-                    </p>
+                    <p className="mt-2 text-muted-foreground">Analyzing your recording…</p>
                 </div>
             </div>
         );
