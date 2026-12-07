@@ -58,8 +58,11 @@ incorrect "Measuring pitch, resonance, and quality" copy is made generic.
 - **Report per-stimulus grouping** — future work.
 - **New goal types or new stimuli** — none added; this ticket only consumes the
   existing V2 set and the #73 coupling contract.
-- **Backend changes** — none required; `GET /stimuli` (features, text, version),
-  `GET /goals` (required_features), and session creation already support this.
+- **Backend changes** — none required for the selection UX itself; `GET /stimuli`
+  (features, text, version), `GET /goals` (required_features), and session
+  creation already support it. One coupling-contract fix landed with this
+  ticket (see §5): `f0_target.required_features` was expanded to include the
+  speech pitch features so pitch goals can practice sentences/passages.
 
 ## 3. Approach
 
@@ -168,6 +171,7 @@ None.
 |---|---|---|---|
 | §9 session flow | ×3 /a/ trials | User selects a stimulus; 3 trials of the selected stimulus | Epic #66: support non-/a/ stimuli |
 | §9 consent phase | raw-audio opt-in only | General config screen: stimulus selection + opt-in | #72 requirement |
+| #73 coupling rule | "produces the required features of at least one component" (ambiguous; the helper-shape paragraph said "all of one component") | Union overlap: a stimulus is allowed if it produces at least one feature any component requires; `f0_target.required_features` expanded to include `f0_mean_speech`/`f0_sd_speech` | The strict "all of one component" reading hid sentences/passages from pitch goals (only /a/ was selectable for a pitch + resonance user); union overlap + expanded features make speech stimuli selectable for pitch goals. A sentence-only session scores the pitch component 0.0 (graceful degradation) |
 
 ## 6. Test plan
 

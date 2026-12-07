@@ -263,8 +263,11 @@ src/voice_toolbox/
   features it needs to score (`GET /goals` → `required_features`, resolved
   from the goal-type registry; `zone_target` resolves to `config["feature_id"]`).
   The frontend compares the two to compute which stimuli a user may use in a
-  session — a stimulus is allowed if it produces the required features of at
-  least one component of the user's goals.
+  session — a stimulus is allowed if it produces **at least one** feature that
+  any component of the user's goals requires (union overlap). A goal type
+  declares the features it is *about* (e.g. `f0_target` declares both sustained
+  and speech pitch), so a pitch goal user can practice sentences/passages
+  (issue #72).
 - **Quality outcomes:** each check returns PASS / FLAG / REJECT. REJECT stops
   the pipeline; FLAG proceeds with a caveat recorded on the report.
 - **Provenance:** every `FeatureVector` records `extractor_version` and the
