@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listGoals } from './api/goals';
 import { getMe } from './api/users';
 import { AuthProvider, useAuth } from './auth/AuthContext';
-import { PublicOnly, RequireAuth, RequireConsent } from './auth/guards';
+import { PublicOnly, RequireAuth, RequireConsent, RequireGoal } from './auth/guards';
 import { LoginScreen } from './auth/LoginScreen';
 import { RegisterScreen } from './auth/RegisterScreen';
 import { Button } from './components/ui/button';
@@ -135,7 +135,9 @@ export default function App() {
                     <Route element={<RequireAuth />}>
                         <Route path="/onboarding" element={<OnboardingFlow />} />
                         <Route element={<RequireConsent />}>
-                            <Route path="/session" element={<SessionFlow />} />
+                            <Route element={<RequireGoal />}>
+                                <Route path="/session" element={<SessionFlow />} />
+                            </Route>
                             <Route path="/dashboard" element={<DashboardScreen />} />
                             <Route path="/sessions/:sessionId/report" element={<ReportScreen />} />
                             <Route path="/goals" element={<GoalManagementScreen />} />

@@ -7,9 +7,10 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { listGoals } from '../api/goals';
 import { getMe } from '../api/users';
 import { useAuth } from './AuthContext';
-import { PublicOnly, RequireAuth, RequireConsent } from './guards';
+import { PublicOnly, RequireAuth, RequireConsent, RequireGoal } from './guards';
 
 vi.mock('./AuthContext', () => ({
     useAuth: vi.fn(),
@@ -17,9 +18,13 @@ vi.mock('./AuthContext', () => ({
 vi.mock('../api/users', () => ({
     getMe: vi.fn(),
 }));
+vi.mock('../api/goals', () => ({
+    listGoals: vi.fn(),
+}));
 
 const mockUseAuth = vi.mocked(useAuth);
 const mockGetMe = vi.mocked(getMe);
+const mockListGoals = vi.mocked(listGoals);
 
 function authValue(overrides: Partial<ReturnType<typeof useAuth>>) {
     return {
@@ -64,6 +69,28 @@ function renderConsentGuards(initialPath: string) {
                     <Route element={<RequireAuth />}>
                         <Route element={<RequireConsent />}>
                             <Route path="/dashboard" element={<div>dashboard screen</div>} />
+                        </Route>
+                    </Route>
+                </Routes>
+            </MemoryRouter>
+        </QueryClientProvider>,
+    );
+}
+
+// RequireGoal reads the `goals` query, so these tests need a QueryClientProvider.
+function renderGoalGuards(initialPath: string) {
+    const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+    });
+    render(
+        <QueryClientProvider client={queryClient}>
+            <MemoryRouter initialEntries={[initialPath]}>
+                <Routes>
+                    <Route path="/" element={<div>home screen</div>} />
+                    <Route path="/onboarding" element={<div>onboarding screen</div>} />
+                    <Route element={<RequireAuth />}>
+                        <Route element={<RequireGoal />}>
+                            <Route path="/session" element={<div>session screen</div>} />
                         </Route>
                     </Route>
                 </Routes>
@@ -181,5 +208,81 @@ describe('RequireConsent', () => {
         renderConsentGuards('/dashboard');
 
         expect(await screen.findByText(/couldn't load your account/i)).toBeInTheDocument();
+    });
+});
+
+describe('RequireGoal', () => {
+    beforeEach(() => {
+        mockListGoals.mockReset();
+    });
+
+    it('redirects to /onboarding when the user has no goals', async () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockListGoals.mockResolvedValue([]);
+        renderGoalGuards('/session');
+
+        expect(await screen.findByText('onboarding screen')).toBeInTheDocument();
+        expect(screen.queryByText('session screen')).not.toBeInTheDocument();
+    });
+
+    it('redirects to /onboarding when no goal has components', async () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockListGoals.mockResolvedValue([
+            {
+                id: 1,
+                name: 'empty goal',
+                composition: {},
+                status: 'active',
+                baseline_session_id: null,
+                components: [],
+            },
+        ]);
+        renderGoalGuards('/session');
+
+        expect(await screen.findByText('onboarding screen')).toBeInTheDocument();
+        expect(screen.queryByText('session screen')).not.toBeInTheDocument();
+    });
+
+    it('renders the session route when a goal has components', async () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockListGoals.mockResolvedValue([
+            {
+                id: 1,
+                name: 'feminine voice',
+                composition: { strategy: 'weighted_sum' },
+                status: 'active',
+                baseline_session_id: null,
+                components: [
+                    {
+                        id: 1,
+                        goal_type: 'f0_target',
+                        config: { target_f0_range: [180, 220] },
+                        weight: 1.0,
+                        required_features: ['f0_mean_sustained'],
+                    },
+                ],
+            },
+        ]);
+        renderGoalGuards('/session');
+
+        expect(await screen.findByText('session screen')).toBeInTheDocument();
+    });
+
+    it('shows a placeholder while the goals query loads', () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockListGoals.mockReturnValue(new Promise(() => {}));
+        renderGoalGuards('/session');
+
+        expect(screen.getByTestId('auth-booting')).toBeInTheDocument();
+        expect(screen.queryByText('session screen')).not.toBeInTheDocument();
+    });
+
+    it('shows an error state when the goals query fails', async () => {
+        mockUseAuth.mockReturnValue(authValue({ token: 'jwt', booted: true }));
+        mockListGoals.mockRejectedValue(new Error('boom'));
+        renderGoalGuards('/session');
+
+        expect(await screen.findByText(/couldn't load your goals/i)).toBeInTheDocument();
+        expect(screen.queryByText('session screen')).not.toBeInTheDocument();
     });
 });
