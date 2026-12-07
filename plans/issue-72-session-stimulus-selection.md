@@ -171,6 +171,7 @@ None.
 |---|---|---|---|
 | §9 session flow | ×3 /a/ trials | User selects a stimulus; 3 trials of the selected stimulus | Epic #66: support non-/a/ stimuli |
 | §9 consent phase | raw-audio opt-in only | General config screen: stimulus selection + opt-in | #72 requirement |
+| §3 trial-phase rendering | "The trials card title and instruction come from the selected stimulus via `StimulusPrompt`" | The card title is the trial counter ("Trial X of 3"); the instruction (prompt, and text for sentence/passage) comes from `StimulusPrompt` | Showing the prompt in both the title and the instruction would duplicate it (e.g. "Sustain /a/" twice); the trial counter as title + `StimulusPrompt` as instruction reads cleaner |
 | #73 coupling rule | "produces the required features of at least one component" (ambiguous; the helper-shape paragraph said "all of one component") | Union overlap: a stimulus is allowed if it produces at least one feature any component requires; `f0_target.required_features` expanded to include `f0_mean_speech`/`f0_sd_speech` | The strict "all of one component" reading hid sentences/passages from pitch goals (only /a/ was selectable for a pitch + resonance user); union overlap + expanded features make speech stimuli selectable for pitch goals. A sentence-only session scores the pitch component 0.0 (graceful degradation) |
 
 ## 6. Test plan
