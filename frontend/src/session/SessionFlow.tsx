@@ -75,10 +75,12 @@ type SessionPhase = 'mic' | 'config' | 'trials' | 'rating' | 'analyzing' | 'done
 type TrialPhase = 'idle' | 'recording' | 'review';
 type PendingRecording = { blob: Blob; url: string };
 
-// A radio-style selectable card for one stimulus in the config phase (issue
-// #72 §3): title = prompt, body = text (sentence/passage), selected state =
-// primary border + check indicator, whole card clickable. Passage cards
-// truncate the text with a "read more" affordance that expands in place.
+// A selectable card for one stimulus in the config phase (issue #72 §3):
+// title = prompt, body = text (sentence/passage), selected state = primary
+// border + check indicator, whole card clickable. The card is a <label>
+// wrapping a visually-hidden native radio (real radio semantics, no nested
+// interactive elements); the passage "read more" button is a DOM sibling of
+// the label, so expanding the text never toggles the selection.
 function StimulusCard({
     stimulus,
     selected,
@@ -96,26 +98,23 @@ function StimulusCard({
 
     return (
         <div
-            role="radio"
-            aria-checked={selected}
-            tabIndex={0}
-            onClick={onSelect}
-            onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    onSelect();
-                }
-            }}
             className={cn(
-                'flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-left transition-colors',
-                selected ? 'border-primary ring-1 ring-primary' : 'border-border hover:bg-muted',
+                'flex flex-col gap-1 rounded-lg border p-3 transition-colors hover:bg-muted',
+                selected ? 'border-primary ring-1 ring-primary' : 'border-border',
             )}
         >
-            <span className="flex items-center gap-2 text-sm font-medium">
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                    type="radio"
+                    name="stimulus"
+                    className="sr-only"
+                    checked={selected}
+                    onChange={onSelect}
+                />
                 <span
                     aria-hidden="true"
                     className={cn(
-                        'flex size-4 shrink-0 items-center justify-center rounded-full border',
+                        'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
                         selected
                             ? 'border-primary bg-primary text-primary-foreground'
                             : 'border-border',
@@ -133,17 +132,18 @@ function StimulusCard({
                         </svg>
                     )}
                 </span>
-                {stimulus.prompt_text}
-            </span>
-            {text !== null && <span className="pl-6 text-sm text-muted-foreground">{body}</span>}
+                <span className="flex flex-col gap-1">
+                    <span className="font-medium">{stimulus.prompt_text}</span>
+                    {text !== null && (
+                        <span className="text-muted-foreground">{body}</span>
+                    )}
+                </span>
+            </label>
             {showReadMore && (
                 <button
                     type="button"
-                    className="pl-6 text-left text-xs text-primary hover:underline"
-                    onClick={(event) => {
-                        event.stopPropagation();
-                        setExpanded((value) => !value);
-                    }}
+                    className="self-start pl-6 text-left text-xs text-primary hover:underline"
+                    onClick={() => setExpanded((value) => !value)}
                 >
                     {expanded ? 'Read less' : 'Read more'}
                 </button>
