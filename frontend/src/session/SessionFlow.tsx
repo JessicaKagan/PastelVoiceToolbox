@@ -215,7 +215,7 @@ export function SessionFlow() {
         try {
             const micStream = await requestMicrophone();
             setStream(micStream);
-            setSessionPhase('consent');
+            setSessionPhase('config');
         } catch {
             setMicError(
                 'Microphone access was denied. Please allow it in your browser and try again.',
@@ -224,10 +224,14 @@ export function SessionFlow() {
     };
 
     const handleStartSession = async () => {
+        if (selectedStimulus === null) return;
         setFlowError(null);
         setIsStartingSession(true);
         try {
-            const session = await createSession({ rawAudioOptIn: keepRecordings });
+            const session = await createSession({
+                rawAudioOptIn: keepRecordings,
+                stimulusSetVersion: selectedStimulus.version,
+            });
             setSessionId(session.id);
             setSessionPhase('trials');
             setTrialPhase('idle');
@@ -273,7 +277,7 @@ export function SessionFlow() {
             return;
         }
 
-        if (sessionId === null || aStimulus === undefined) return;
+        if (sessionId === null || selectedStimulus === null) return;
 
         const wavBlob = encodeWav(result.samples, result.sampleRate);
         const wavURL = URL.createObjectURL(wavBlob);
@@ -360,20 +364,71 @@ export function SessionFlow() {
         );
     }
 
-    if (sessionPhase === 'consent') {
+    if (sessionPhase === 'config') {
+        if (stimuliQuery.isLoading || goalsQuery.isLoading) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
+                    Loading…
+                </div>
+            );
+        }
+        if (goalsQuery.isError || (goalsQuery.data?.length ?? 0) === 0) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                    Couldn't load your goals. Please try again.
+                </div>
+            );
+        }
+        if (stimuliQuery.isError || allowedStimuliList.length === 0) {
+            return (
+                <div className="flex min-h-svh items-center justify-center p-4 text-destructive">
+                    Couldn't load the practice prompts. Please try again.
+                </div>
+            );
+        }
         return (
             <div className="flex min-h-svh items-center justify-center p-4">
                 <Card className="w-full max-w-md">
                     <CardHeader>
-                        <CardTitle>Keep your recordings?</CardTitle>
-                        <CardDescription>Choose what happens to your audio</CardDescription>
+                        <CardTitle>Set up your session</CardTitle>
+                        <CardDescription>Choose what you'll record</CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
-                        <p className="text-sm text-muted-foreground">
-                            By default we analyze your recordings, keep the measurements, and then
-                            delete the audio. Turn this on if you'd like us to keep a copy of the
-                            recordings too.
-                        </p>
+                        <div className="flex flex-col gap-2">
+                            <p className="text-sm font-medium">1. Choose a type</p>
+                            <div className="flex flex-wrap gap-2">
+                                {kinds.map((kind) => (
+                                    <Button
+                                        key={kind}
+                                        variant={selectedKind === kind ? 'default' : 'outline'}
+                                        onClick={() => {
+                                            setSelectedKind(kind);
+                                            // Switching kinds clears the stimulus selection.
+                                            setSelectedStimulus(null);
+                                        }}
+                                    >
+                                        {KIND_LABELS[kind] ?? kind}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {selectedKind !== null && (
+                            <div className="flex flex-col gap-2">
+                                <p className="text-sm font-medium">2. Choose a prompt</p>
+                                <div className="flex flex-col gap-2">
+                                    {kindStimuli.map((stimulus) => (
+                                        <StimulusCard
+                                            key={stimulus.id}
+                                            stimulus={stimulus}
+                                            selected={selectedStimulus?.id === stimulus.id}
+                                            onSelect={() => setSelectedStimulus(stimulus)}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         <label className="flex items-center gap-2 text-sm">
                             <input
                                 type="checkbox"
@@ -387,7 +442,10 @@ export function SessionFlow() {
                                 {flowError}
                             </p>
                         )}
-                        <Button onClick={handleStartSession} disabled={isStartingSession}>
+                        <Button
+                            onClick={handleStartSession}
+                            disabled={isStartingSession || selectedStimulus === null}
+                        >
                             {isStartingSession ? 'Starting…' : 'Start session'}
                         </Button>
                     </CardContent>
