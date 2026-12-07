@@ -94,10 +94,18 @@ GOAL_TYPES: dict[str, GoalType] = {
     # M3 session protocol (×3 /a/ trials). M2 originally used f0_mean_speech
     # (sentence stimulus), but the M3 flow collects only /a/ — the goal must
     # score what the protocol measures (M3 e2e fix).
+    #
+    # required_features is the goal–stimulus coupling contract (issue #73): it
+    # declares the features the goal is *about*, not just the one it scores.
+    # Pitch is measurable in both sustained vowels and connected speech, so
+    # f0_target also declares the speech pitch features — that lets a pitch
+    # goal user practice sentences/passages (issue #72). The progress function
+    # still scores f0_mean_sustained; a sentence-only session scores this
+    # component 0.0 (graceful degradation, shapes._feature_value).
     "f0_target": GoalType(
         name="f0_target",
         progress_shape="directional",
-        required_features=["f0_mean_sustained"],
+        required_features=["f0_mean_sustained", "f0_mean_speech", "f0_sd_speech"],
         config_schema={
             "type": "object",
             "properties": {

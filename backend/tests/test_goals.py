@@ -190,7 +190,15 @@ class TestRequiredFeatures:
             "components"
         ]
         by_type = {component["goal_type"]: component for component in components}
-        assert by_type["f0_target"]["required_features"] == ["f0_mean_sustained"]
+        # f0_target declares the speech pitch features too (issue #72): pitch
+        # is measurable in connected speech, so a pitch goal user can practice
+        # sentences/passages. The progress function still scores
+        # f0_mean_sustained.
+        assert by_type["f0_target"]["required_features"] == [
+            "f0_mean_sustained",
+            "f0_mean_speech",
+            "f0_sd_speech",
+        ]
         assert by_type["resonance_trend"]["required_features"] == [
             "f1_a",
             "f2_a",
