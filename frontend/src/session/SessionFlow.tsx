@@ -47,6 +47,19 @@ const TRIAL_COUNT = 3;
 const MIN_DURATION_SECONDS = 1.5;
 // Below this RMS the recording is effectively silent.
 const MIN_RMS = 0.01;
+// The current stimulus set (V2, issue #71): the config screen needs the full
+// current set so the user can pick any allowed stimulus, not just /a/.
+const CURRENT_STIMULUS_SET_VERSION = 2;
+// Passage cards preview the first N characters, with a "read more" affordance
+// that expands the full text in place (issue #72 §3).
+const PASSAGE_PREVIEW_LENGTH = 120;
+
+// Friendly labels for the code-facing kind values (issue #72 §3).
+const KIND_LABELS: Record<string, string> = {
+    vowel: 'Vowel',
+    sentence: 'Sentence',
+    passage: 'Passage',
+};
 
 /** Each stage of the user's session workflow. */
 type SessionPhase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'done';
@@ -54,6 +67,83 @@ type SessionPhase = 'mic' | 'consent' | 'trials' | 'rating' | 'analyzing' | 'don
 /** Substages of the trial phase of a session, as implemented in https://github.com/JessicaKagan/PastelVoiceToolbox/issues/51. */
 type TrialPhase = 'idle' | 'recording' | 'review';
 type PendingRecording = { blob: Blob; url: string };
+
+// A radio-style selectable card for one stimulus in the config phase (issue
+// #72 §3): title = prompt, body = text (sentence/passage), selected state =
+// primary border + check indicator, whole card clickable. Passage cards
+// truncate the text with a "read more" affordance that expands in place.
+function StimulusCard({
+    stimulus,
+    selected,
+    onSelect,
+}: {
+    stimulus: Stimulus;
+    selected: boolean;
+    onSelect: () => void;
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const text = stimulus.text;
+    const isPassage = stimulus.kind === 'passage';
+    const showReadMore = isPassage && text !== null && text.length > PASSAGE_PREVIEW_LENGTH;
+    const body = showReadMore && !expanded ? `${text!.slice(0, PASSAGE_PREVIEW_LENGTH)}…` : text;
+
+    return (
+        <div
+            role="radio"
+            aria-checked={selected}
+            tabIndex={0}
+            onClick={onSelect}
+            onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelect();
+                }
+            }}
+            className={cn(
+                'flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-left transition-colors',
+                selected ? 'border-primary ring-1 ring-primary' : 'border-border hover:bg-muted',
+            )}
+        >
+            <span className="flex items-center gap-2 text-sm font-medium">
+                <span
+                    aria-hidden="true"
+                    className={cn(
+                        'flex size-4 shrink-0 items-center justify-center rounded-full border',
+                        selected
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border',
+                    )}
+                >
+                    {selected && (
+                        <svg viewBox="0 0 16 16" fill="none" className="size-3">
+                            <path
+                                d="M3.5 8.5l3 3 6-6"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                        </svg>
+                    )}
+                </span>
+                {stimulus.prompt_text}
+            </span>
+            {text !== null && <span className="pl-6 text-sm text-muted-foreground">{body}</span>}
+            {showReadMore && (
+                <button
+                    type="button"
+                    className="pl-6 text-left text-xs text-primary hover:underline"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        setExpanded((value) => !value);
+                    }}
+                >
+                    {expanded ? 'Read less' : 'Read more'}
+                </button>
+            )}
+        </div>
+    );
+}
 
 export function SessionFlow() {
     const [sessionPhase, setSessionPhase] = useState<SessionPhase>('mic');
@@ -63,6 +153,11 @@ export function SessionFlow() {
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [sessionId, setSessionId] = useState<number | null>(null);
     const [trialIndex, setTrialIndex] = useState(0);
+
+    // Two-step selection state (issue #72 §3): the chosen kind reveals the
+    // card list; the chosen stimulus is what the session records.
+    const [selectedKind, setSelectedKind] = useState<string | null>(null);
+    const [selectedStimulus, setSelectedStimulus] = useState<Stimulus | null>(null);
 
     const [isStartingSession, setIsStartingSession] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -74,18 +169,19 @@ export function SessionFlow() {
     const [flowError, setFlowError] = useState<string | null>(null);
     const recorderRef = useRef<Recorder | null>(null);
 
+    // The config screen needs goals + stimuli loaded (the allowed-stimuli
+    // computation needs both), so the queries are enabled from the config
+    // phase onward rather than only at trials (issue #72 §3).
     const stimuliQuery = useQuery({
-        queryKey: ['stimuli', 1],
-        // Explicitly request V1 during dev (issue #71): V2 is seeded but the
-        // session flow still records /a/ until the new-stimuli UX lands (#66).
-        queryFn: () => listStimuli(1),
-        enabled: sessionPhase === 'trials',
+        queryKey: ['stimuli'],
+        queryFn: () => listStimuli(CURRENT_STIMULUS_SET_VERSION),
+        enabled: sessionPhase === 'config' || sessionPhase === 'trials',
     });
 
     const goalsQuery = useQuery({
         queryKey: ['goals'],
         queryFn: listGoals,
-        enabled: sessionPhase === 'trials',
+        enabled: sessionPhase === 'config' || sessionPhase === 'trials',
     });
 
     // Issue #73: only stimuli that produce the features the user's goals need
