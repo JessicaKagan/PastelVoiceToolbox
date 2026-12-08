@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { clamp, median, medianFeatures, normalize, rms } from './stats';
+import { clamp, levelToDisplay, median, medianFeatures, normalize, rms } from './stats';
 
 describe('median', () => {
     it('returns the middle value for odd-length lists', () => {
@@ -36,6 +36,37 @@ describe('clamp', () => {
         expect(clamp(5, 0, 10)).toBe(5);
         expect(clamp(-1, 0, 10)).toBe(0);
         expect(clamp(11, 0, 10)).toBe(10);
+    });
+});
+
+describe('levelToDisplay', () => {
+    it('is zero for silence', () => {
+        expect(levelToDisplay(0)).toBe(0);
+    });
+
+    it('maps the MIN_RMS silence threshold to a visible quarter-scale', () => {
+        // RMS 0.01 (the session flow's MIN_RMS) is −40 dB → 0.25.
+        expect(levelToDisplay(0.01)).toBeCloseTo(0.25, 2);
+    });
+
+    it('keeps quiet speech visible on the curve', () => {
+        // RMS 0.005 is ≈ −46 dB → ≈ 0.1, not pinned to the bottom.
+        expect(levelToDisplay(0.005)).toBeGreaterThan(0);
+        expect(levelToDisplay(0.005)).toBeCloseTo(0.0995, 2);
+    });
+
+    it('maps −20 dB (RMS 0.1) to three-quarters', () => {
+        expect(levelToDisplay(0.1)).toBeCloseTo(0.75, 2);
+    });
+
+    it('clamps loud input to 1', () => {
+        expect(levelToDisplay(0.5)).toBe(1);
+        expect(levelToDisplay(1)).toBe(1);
+    });
+
+    it('is monotonic in RMS', () => {
+        expect(levelToDisplay(0.02)).toBeGreaterThan(levelToDisplay(0.01));
+        expect(levelToDisplay(0.1)).toBeGreaterThan(levelToDisplay(0.02));
     });
 });
 
