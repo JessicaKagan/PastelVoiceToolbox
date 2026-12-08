@@ -4,7 +4,7 @@
 // I51 (§3) adds tests for functionality in the RecordingReview subcomponent.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,6 +48,10 @@ const mockRequestMicrophone = vi.mocked(requestMicrophone);
 const mockStartRecording = vi.mocked(startRecording);
 const mockCreateObjectURL = vi.mocked(URL.createObjectURL);
 const mockRevokeObjectURL = vi.mocked(URL.revokeObjectURL);
+
+// The onLevel callback passed to startRecording (issue #16), captured by the
+// mock so tests can drive the level meter.
+let onLevel: ((rms: number) => void) | null = null;
 
 // The V2 stimulus set (issue #71/#72). Each stimulus carries the features it
 // produces (issue #73) — the coupling contract the flow compares against the
@@ -201,6 +205,14 @@ function makeRecorder(durationSeconds = 2) {
     };
 }
 
+// Emit a level through the captured onLevel callback, as capture.ts would.
+// Wrapped in act() because the callback drives React state (setLevel).
+function emitLevel(rmsValue: number) {
+    act(() => {
+        onLevel?.(rmsValue);
+    });
+}
+
 function renderFlow() {
     const queryClient = new QueryClient();
     // The done phase links to the report/dashboard, so a Router is required.
@@ -246,6 +258,7 @@ async function runToRating(user: ReturnType<typeof userEvent.setup>) {
 describe('SessionFlow', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        onLevel = null;
         mockListGoals.mockResolvedValue([GOAL]);
         mockCreateSession.mockResolvedValue(SESSION);
         mockListStimuli.mockResolvedValue([A_STIMULUS]);
@@ -255,7 +268,12 @@ describe('SessionFlow', () => {
         mockRequestMicrophone.mockResolvedValue({
             getTracks: () => [],
         } as unknown as MediaStream);
-        mockStartRecording.mockReturnValue(makeRecorder());
+        mockStartRecording.mockImplementation(
+            (_stream: MediaStream, callback: (rms: number) => void) => {
+                onLevel = callback;
+                return makeRecorder();
+            },
+        );
     });
 
     it('runs three trials of the selected stimulus, then self-rating, then analysis', async () => {
@@ -507,6 +525,66 @@ describe('SessionFlow', () => {
             expect(screen.getByText(/microphone access was denied/i)).toBeInTheDocument(),
         );
         expect(mockCreateSession).not.toHaveBeenCalled();
+    });
+
+    /** Tests for the live level meter (issue #16). */
+    describe('when recording', () => {
+        it('shows a level meter that reflects the onLevel callback', async () => {
+            const user = userEvent.setup();
+            renderFlow();
+
+            await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+
+            // The meter starts at zero and updates from capture.ts's onLevel callback.
+            const meter = screen.getByRole('meter', { name: /recording level/i });
+            expect(meter).toHaveAttribute('aria-valuenow', '0');
+
+            // RMS 0.1 → −20 dB → 0.75 → 75 (curve point also unit-tested in stats.test.ts).
+            emitLevel(0.1);
+            expect(meter).toHaveAttribute('aria-valuenow', '75');
+
+            // RMS 0.01 (MIN_RMS) → −40 dB → 0.25 → 25.
+            emitLevel(0.01);
+            expect(meter).toHaveAttribute('aria-valuenow', '25');
+        });
+
+        it('passes an onLevel callback to startRecording', async () => {
+            const user = userEvent.setup();
+            renderFlow();
+
+            await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+
+            expect(mockStartRecording).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.any(Function),
+            );
+        });
+
+        it('starts each recording with the meter at zero', async () => {
+            const user = userEvent.setup();
+            renderFlow();
+
+            await selectStimulusAndStart(user, 'vowel', /sustain \/a\//i);
+
+            // First take: the meter moves off zero.
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+            emitLevel(0.1);
+            expect(screen.getByRole('meter', { name: /recording level/i })).toHaveAttribute(
+                'aria-valuenow',
+                '75',
+            );
+            await user.click(screen.getByRole('button', { name: /stop recording/i }));
+
+            // Re-record: the meter is back at zero for the new take.
+            await user.click(screen.getByRole('button', { name: /re-record/i }));
+            await user.click(screen.getByRole('button', { name: /start recording/i }));
+            expect(screen.getByRole('meter', { name: /recording level/i })).toHaveAttribute(
+                'aria-valuenow',
+                '0',
+            );
+        });
     });
 
     /** Tests for functionality in the RecordingReview subcomponent. */
