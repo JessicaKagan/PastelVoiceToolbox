@@ -2,7 +2,7 @@
 
 **Parent spec:** [`plans/mvp_plans/m3-frontend-recording-flow.md`](plans/mvp_plans/m3-frontend-recording-flow.md) — §9 (session recording flow)
 **Issue:** [#16 — Recording level animation during capture](https://github.com/JessicaKagan/PastelVoiceToolbox/issues/16)
-**Board:** Size 2 (suggested — confirm on the board), Priority P2
+**Board:** Size 2, Priority P1
 **Status:** Draft
 
 ## 1. Summary
@@ -76,4 +76,3 @@ None. M3 §9 doesn't specify capture-time feedback; this adds a supportive indic
 
 - **Meter style** (bar vs. pulsing ring vs. both): resolved in-PR — horizontal bar + decorative pulse dot; the informative element is the bar.
 - **dB curve constants** (−50…−10 dB): implementation detail, adjustable; `levelToDisplay` is the single place to tune.
-- **Board Size/Priority**: the `projects` toolset wasn't exposed in the drafting session; spec assumes Size 2 / P2 — confirm on the board.
