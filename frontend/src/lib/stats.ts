@@ -33,6 +33,18 @@ export function rms(values: ArrayLike<number>): number {
     return Math.sqrt(sumOfSquares / values.length);
 }
 
+/**
+ * Map raw audio RMS to a 0–1 display value on a perceptual dB curve (issue
+ * #16). −50 dB…−10 dB (≈ RMS 0.003…0.316) maps to 0…1, clamped, so quiet
+ * speech stays visible on a level meter. Linear mapping was rejected: normal
+ * speech RMS (≈0.01–0.15) would pin the meter near the bottom. The `+1e-6`
+ * floor keeps `log10(0)` finite.
+ */
+export function levelToDisplay(rmsValue: number): number {
+    const db = 20 * Math.log10(rmsValue + 1e-6);
+    return clamp((db + 50) / 40, 0, 1);
+}
+
 /** Median of a list of numbers. */
 export function median(values: number[]): number {
     const sorted = [...values].sort((a, b) => a - b);

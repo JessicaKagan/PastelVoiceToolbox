@@ -22,6 +22,9 @@
 //   the same trial rather than advancing.
 // - The mic stream and recorder are cleaned up on unmount (stop tracks, close
 //   the AudioContext) so the mic light turns off when leaving the screen.
+// - Live level meter (issue #16): while recording, capture.ts's onLevel
+//   callback reports per-chunk RMS; SessionFlow normalizes it to a 0–1 display
+//   value and renders LevelMeter. The level resets to 0 when recording stops.
 // - Raw-audio opt-in (M5 §5.2): the config screen lets the user choose whether
 //   to keep a copy of the recordings (default off). The choice is sent as
 //   `raw_audio_opt_in` at session creation.
@@ -44,7 +47,8 @@ import { encodeWav } from '../audio/wav';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { allowedStimuli } from '../lib/allowedStimuli';
-import { rms } from '../lib/stats';
+import { levelToDisplay, rms } from '../lib/stats';
+import { LevelMeter } from './LevelMeter';
 import { SelfRating } from './SelfRating';
 import { RecordingReview } from './RecordingReview';
 import { StimulusPrompt } from './StimulusPrompt';
@@ -160,6 +164,9 @@ export function SessionFlow() {
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [sessionId, setSessionId] = useState<number | null>(null);
     const [trialIndex, setTrialIndex] = useState(0);
+    // Live level meter (issue #16): 0–1 display value driven by capture.ts's
+    // onLevel callback while recording; reset to 0 when recording stops.
+    const [level, setLevel] = useState(0);
 
     // Two-step selection state (issue #72 §3): the chosen kind reveals the
     // card list; the chosen stimulus is what the session records.
@@ -260,7 +267,10 @@ export function SessionFlow() {
 
         setFlowError(null);
         setTrialPhase('recording');
-        recorderRef.current = startRecording(stream);
+        setLevel(0);
+        recorderRef.current = startRecording(stream, (rmsValue) =>
+            setLevel(levelToDisplay(rmsValue)),
+        );
     };
 
     const handleStopRecording = async () => {
@@ -268,6 +278,7 @@ export function SessionFlow() {
         if (recorder === null) return;
         const result = recorder.stop();
         recorderRef.current = null;
+        setLevel(0);
 
         // I51 (§3) - prepare the idle fallback, in case we need it. If client-side checks succeed,
         // React will show the review without flickering through idle.
@@ -502,9 +513,12 @@ export function SessionFlow() {
                         )}
 
                         {trialPhase === 'recording' ? (
-                            <Button onClick={handleStopRecording} variant="destructive">
-                                Stop recording
-                            </Button>
+                            <>
+                                <LevelMeter level={level} />
+                                <Button onClick={handleStopRecording} variant="destructive">
+                                    Stop recording
+                                </Button>
+                            </>
                         ) : trialPhase === 'review' && pendingRecording !== null ? (
                             <RecordingReview
                                 objectUrl={pendingRecording.url}
