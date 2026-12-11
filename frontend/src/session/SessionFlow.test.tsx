@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listGoals } from '../api/goals';
 import {
     createSession,
+    resetSession,
     submitRatings,
     triggerAnalysis,
     uploadRecording,
@@ -26,6 +27,7 @@ vi.mock('../api/goals', () => ({
 }));
 vi.mock('../api/sessions', () => ({
     createSession: vi.fn(),
+    resetSession: vi.fn(),
     uploadRecording: vi.fn(),
     submitRatings: vi.fn(),
     triggerAnalysis: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock('../audio/capture', () => ({
 
 const mockListGoals = vi.mocked(listGoals);
 const mockCreateSession = vi.mocked(createSession);
+const mockResetSession = vi.mocked(resetSession);
 const mockUploadRecording = vi.mocked(uploadRecording);
 const mockSubmitRatings = vi.mocked(submitRatings);
 const mockTriggerAnalysis = vi.mocked(triggerAnalysis);
@@ -225,6 +228,19 @@ function renderFlow() {
     );
 }
 
+// Issue #79: render the flow as if arriving via the resume route
+// (/session?resume=<id>), which SessionFlow reads via useSearchParams.
+function renderFlowResuming(sessionId: number) {
+    const queryClient = new QueryClient();
+    render(
+        <MemoryRouter initialEntries={[`/session?resume=${sessionId}`]}>
+            <QueryClientProvider client={queryClient}>
+                <SessionFlow />
+            </QueryClientProvider>
+        </MemoryRouter>,
+    );
+}
+
 // Mic gate → config: pick a kind, then a stimulus card, then start the session.
 async function selectStimulusAndStart(
     user: ReturnType<typeof userEvent.setup>,
@@ -261,6 +277,7 @@ describe('SessionFlow', () => {
         onLevel = null;
         mockListGoals.mockResolvedValue([GOAL]);
         mockCreateSession.mockResolvedValue(SESSION);
+        mockResetSession.mockResolvedValue(SESSION);
         mockListStimuli.mockResolvedValue([A_STIMULUS]);
         mockUploadRecording.mockResolvedValue({ id: 1, audio_ref: 'ref' });
         mockSubmitRatings.mockResolvedValue({ ...SESSION, self_rating: { comfort: 5 } });
@@ -274,6 +291,26 @@ describe('SessionFlow', () => {
                 return makeRecorder();
             },
         );
+    });
+
+    it('resumes a pending session by resetting it instead of creating a new one', async () => {
+        // Issue #79 resume-as-restart: with ?resume=<id>, starting the session
+        // resets the pending session (discarding prior trials) rather than
+        // creating a fresh one, and keeps the resumed session id.
+        const user = userEvent.setup();
+        renderFlowResuming(5);
+
+        await user.click(screen.getByRole('button', { name: /allow microphone/i }));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /vowel/i })).toBeInTheDocument(),
+        );
+        await user.click(screen.getByRole('button', { name: /vowel/i }));
+        await user.click(screen.getByRole('radio', { name: /sustain \/a\//i }));
+        await user.click(screen.getByRole('button', { name: /start session/i }));
+
+        await waitFor(() => expect(mockResetSession).toHaveBeenCalledWith(5));
+        expect(mockCreateSession).not.toHaveBeenCalled();
+        await waitFor(() => expect(screen.getByText(/trial 1 of 3/i)).toBeInTheDocument());
     });
 
     it('runs three trials of the selected stimulus, then self-rating, then analysis', async () => {
