@@ -9,6 +9,9 @@ This module is the single home for the purge logic:
 - :func:`purge_expired_recordings` — the pure work function. It takes a
   caller-provided session so the API's lazy purge (defense-in-depth) can pass
   its request session and tests can pass a fixture session.
+- :func:`delete_stale_pending_sessions` — hard-deletes long-abandoned
+  ``pending`` sessions (issue #79), the defense-in-depth complement to the
+  resume-as-restart recovery flow.
 - :func:`run_purge_sweep` — opens its own session and runs the purge. This is
   the APScheduler job target in the RQ worker (mirrors
   :func:`voice_toolbox.workers.queue.recover_stuck_analyses`).
@@ -24,8 +27,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from voice_toolbox.config import settings
 from voice_toolbox.db.base import SessionLocal
-from voice_toolbox.db.models import Recording
+from voice_toolbox.db.models import Recording, Session as VoiceSession
 from voice_toolbox.storage import get_storage
 
 # Soft-delete grace period (M5 ticket §4.3): recordings can be undeleted within
@@ -59,13 +63,42 @@ def purge_expired_recordings(db: Session) -> int:
     return len(expired)
 
 
+def delete_stale_pending_sessions(db: Session) -> int:
+    """Hard-delete long-abandoned ``pending`` sessions (issue #79).
+
+    A session stuck in ``pending`` (created but never analyzed — the user
+    reloaded, lost connection, or abandoned) past ``pending_session_ttl_hours``
+    is treated as permanently abandoned: its stored audio and row are removed so
+    it stops accumulating and disappears from the dashboard. Resume-as-restart is
+    the primary recovery path, so the TTL (default 24h) is intentionally
+    generous — this is defense-in-depth for permanently abandoned sessions only.
+    Hard-deleting is safe because a pending session is never a goal baseline.
+    Returns the number of sessions deleted.
+    """
+    cutoff = _now_utc_naive() - timedelta(hours=settings.pending_session_ttl_hours)
+    stale = (
+        db.query(VoiceSession)
+        .filter(VoiceSession.status == "pending", VoiceSession.created_at < cutoff)
+        .all()
+    )
+    for session in stale:
+        for recording in session.recordings:
+            get_storage().delete(recording.audio_ref)
+        db.delete(session)
+    if stale:
+        db.commit()
+    return len(stale)
+
+
 def run_purge_sweep() -> int:
     """Run the purge sweep with its own session (scheduler job target).
 
-    Opens a short-lived session, purges expired recordings, and closes it.
+    Opens a short-lived session, purges expired soft-deleted recordings and
+    deletes stale ``pending`` sessions (issue #79), and closes it. Returns the
+    combined number of recordings/sessions removed.
     """
     db = SessionLocal()
     try:
-        return purge_expired_recordings(db)
+        return purge_expired_recordings(db) + delete_stale_pending_sessions(db)
     finally:
         db.close()
