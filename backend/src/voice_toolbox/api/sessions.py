@@ -261,6 +261,32 @@ def reset_session(
     return session
 
 
+@router.post("/sessions/{session_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_session(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Cancel an abandoned pending session: hard-delete it (issue #79).
+
+    Removes each recording's stored audio and the session row, so it vanishes
+    from "Recent sessions" immediately. Only a ``pending`` session can be
+    canceled; a session past that phase is a completed (or failed) record that
+    must not be deleted. Hard-deleting a pending session is safe because it is
+    never referenced as a goal baseline (baselines are only assigned to
+    analyzed sessions).
+    """
+    session = _get_owned_session(session_id, current_user, db)
+    if session.status != "pending":
+        raise HTTPException(
+            status_code=409, detail="Only pending sessions can be canceled"
+        )
+    for recording in session.recordings:
+        get_storage().delete(recording.audio_ref)
+    db.delete(session)
+    db.commit()
+
+
 @router.get("/sessions/{session_id}", response_model=SessionOut)
 def get_session(
     session_id: int,
