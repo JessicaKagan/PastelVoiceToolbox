@@ -143,8 +143,18 @@ async def upload_recording(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Upload one recording for a stimulus. Check ownership BEFORE writing."""
+    """Upload one recording for a stimulus. Check ownership BEFORE writing.
+
+    Only `pending` sessions accept uploads (issue #79): once a session leaves
+    the pre-analysis phase (analyzing/analyzed/failed — or it was canceled and
+    hard-deleted), further trials are rejected with 409. This closes the
+    "submit data for a session after we've written it off" hole.
+    """
     session = _get_owned_session(session_id, current_user, db)
+    if session.status != "pending":
+        raise HTTPException(
+            status_code=409, detail="This session is no longer accepting recordings"
+        )
 
     stimulus = db.get(Stimulus, stimulus_id)
     if stimulus is None:
@@ -219,6 +229,62 @@ def trigger_analysis(
         background_tasks.add_task(run_analysis, session.id)
     db.refresh(session)
     return session
+
+
+@router.post("/sessions/{session_id}/reset", response_model=SessionOut)
+def reset_session(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> VoiceSession:
+    """Discard a pending session's prior trials for resume-as-restart (#79).
+
+    Deletes each recording's stored audio and row (the feature-vector cascade)
+    and clears the self-rating, but keeps the session number and created_at so
+    the user re-records all three trials under the same session. Only a
+    ``pending`` session can be reset; a session past that phase is a completed
+    (or failed) record and must not be wiped.
+    """
+    session = _get_owned_session(session_id, current_user, db)
+    if session.status != "pending":
+        raise HTTPException(
+            status_code=409, detail="Only pending sessions can be reset"
+        )
+    for recording in session.recordings:
+        get_storage().delete(recording.audio_ref)
+    # Clearing the relationship delete-orphans the recording rows (cascading to
+    # their feature vectors) and leaves a clean, empty pending session.
+    session.recordings.clear()
+    session.self_rating = None
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.post("/sessions/{session_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_session(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Cancel an abandoned pending session: hard-delete it (issue #79).
+
+    Removes each recording's stored audio and the session row, so it vanishes
+    from "Recent sessions" immediately. Only a ``pending`` session can be
+    canceled; a session past that phase is a completed (or failed) record that
+    must not be deleted. Hard-deleting a pending session is safe because it is
+    never referenced as a goal baseline (baselines are only assigned to
+    analyzed sessions).
+    """
+    session = _get_owned_session(session_id, current_user, db)
+    if session.status != "pending":
+        raise HTTPException(
+            status_code=409, detail="Only pending sessions can be canceled"
+        )
+    for recording in session.recordings:
+        get_storage().delete(recording.audio_ref)
+    db.delete(session)
+    db.commit()
 
 
 @router.get("/sessions/{session_id}", response_model=SessionOut)

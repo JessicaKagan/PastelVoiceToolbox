@@ -81,6 +81,19 @@ export function triggerAnalysis(sessionId: number): Promise<Session> {
     return api.post<Session>(`/sessions/${sessionId}/analyze`);
 }
 
+// Resume-as-restart (issue #79): discard a pending session's prior trials and
+// audio, keeping its session number, so the user re-records all three trials
+// under the same session. Rejects (409) if the session is not pending.
+export function resetSession(sessionId: number): Promise<Session> {
+    return api.post<Session>(`/sessions/${sessionId}/reset`);
+}
+
+// Cancel an abandoned pending session (issue #79): hard-deletes it (row +
+// audio) so it vanishes from "Recent sessions". Rejects (409) if not pending.
+export function cancelSession(sessionId: number): Promise<void> {
+    return api.post<void>(`/sessions/${sessionId}/cancel`);
+}
+
 export interface ReportRecording {
     id: number;
     stimulus_id: number;

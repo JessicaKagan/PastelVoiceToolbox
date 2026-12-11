@@ -19,6 +19,7 @@ from voice_toolbox.api.deps import get_current_user
 from voice_toolbox.db.base import get_db
 from voice_toolbox.db.models import Goal, Session as VoiceSession
 from voice_toolbox.db.models import User
+from voice_toolbox.workers.purge import delete_stale_pending_sessions
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -57,6 +58,11 @@ def get_dashboard(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
+    # Lazy cleanup (issue #79): drop long-abandoned pending sessions before
+    # listing, so "Recent sessions" never surfaces a stale pending row. The
+    # scheduled sweep is the primary mechanism; this is defense-in-depth.
+    delete_stale_pending_sessions(db)
+
     goals = (
         db.query(Goal)
         .filter(Goal.user_id == current_user.id)

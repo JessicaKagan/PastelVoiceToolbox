@@ -16,12 +16,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getDashboard, getTrends } from '../api/dashboard';
 import { reBaseline } from '../api/goals';
+import { cancelSession } from '../api/sessions';
 import { formatDate } from '../lib/format';
 import { normalize } from '../lib/stats';
 import { DashboardScreen } from './DashboardScreen';
 
 vi.mock('../api/dashboard', () => ({ getDashboard: vi.fn(), getTrends: vi.fn() }));
 vi.mock('../api/goals', () => ({ reBaseline: vi.fn() }));
+vi.mock('../api/sessions', () => ({ cancelSession: vi.fn() }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ logout: vi.fn() }) }));
 // Recharts' ResponsiveContainer needs ResizeObserver (absent in jsdom). The
 // LineChart stub captures the `data` prop so tests can assert the transformed
@@ -42,6 +44,7 @@ vi.mock('recharts', () => ({
 const mockGetDashboard = vi.mocked(getDashboard);
 const mockGetTrends = vi.mocked(getTrends);
 const mockReBaseline = vi.mocked(reBaseline);
+const mockCancelSession = vi.mocked(cancelSession);
 
 const SESSION_DATE = '2026-10-09T12:00:00';
 
@@ -175,5 +178,86 @@ describe('DashboardScreen', () => {
 
         const link = await screen.findByRole('link', { name: /Session #3/ });
         expect(link).toHaveAttribute('href', '/sessions/42/report');
+    });
+
+    it('turns the start button into Continue last session when a pending session exists', async () => {
+        // Issue #79: a pending session drives the "Continue last session" entry
+        // point, linking to the resume route rather than a fresh session.
+        mockGetDashboard.mockResolvedValue({
+            goals: [],
+            sessions: [
+                {
+                    id: 7,
+                    user_session_number: 1,
+                    status: 'pending',
+                    self_rating: null,
+                    created_at: SESSION_DATE,
+                },
+            ],
+        });
+        renderDashboard();
+
+        const button = await screen.findByRole('link', { name: /continue last session/i });
+        expect(button).toHaveAttribute('href', '/session?resume=7');
+    });
+
+    it('renders Continue/Cancel (no report link) for a pending session row', async () => {
+        // Issue #79: a pending session is not reportable — it gets Continue +
+        // Cancel actions, while analyzed sessions keep their report link.
+        mockGetDashboard.mockResolvedValue({
+            goals: [],
+            sessions: [
+                {
+                    id: 7,
+                    user_session_number: 1,
+                    status: 'pending',
+                    self_rating: null,
+                    created_at: SESSION_DATE,
+                },
+                {
+                    id: 42,
+                    user_session_number: 3,
+                    status: 'analyzed',
+                    self_rating: null,
+                    created_at: SESSION_DATE,
+                },
+            ],
+        });
+        renderDashboard();
+
+        const continueLink = await screen.findByRole('link', { name: 'Continue' });
+        expect(continueLink).toHaveAttribute('href', '/session?resume=7');
+        expect(screen.getByRole('button', { name: /^cancel$/i })).toBeInTheDocument();
+
+        // The pending session must not link to its report…
+        expect(screen.queryByRole('link', { name: /Session #1/ })).not.toBeInTheDocument();
+        // …while the analyzed session still does.
+        expect(screen.getByRole('link', { name: /Session #3/ })).toHaveAttribute(
+            'href',
+            '/sessions/42/report',
+        );
+    });
+
+    it('cancels a pending session via the cancelSession API', async () => {
+        mockCancelSession.mockResolvedValue(undefined);
+        mockGetDashboard.mockResolvedValue({
+            goals: [],
+            sessions: [
+                {
+                    id: 7,
+                    user_session_number: 1,
+                    status: 'pending',
+                    self_rating: null,
+                    created_at: SESSION_DATE,
+                },
+            ],
+        });
+        const user = userEvent.setup();
+        renderDashboard();
+
+        await screen.findByRole('button', { name: /^cancel$/i });
+        await user.click(screen.getByRole('button', { name: /^cancel$/i }));
+
+        await waitFor(() => expect(mockCancelSession).toHaveBeenCalledWith(7));
     });
 });

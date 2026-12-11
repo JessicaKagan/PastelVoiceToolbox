@@ -235,3 +235,89 @@ class TestRawAudioOptIn:
         headers = auth_headers()
         _, audio_ref = self._analyzed_session(client, headers, sine_wav, opt_in=True)
         assert get_storage().load(audio_ref)[:4] == b"fLaC"  # FLAC still present
+
+
+class TestPendingSessionLifecycle:
+    """Resume-as-restart + cancel for pending sessions (issue #79)."""
+
+    def _analyzed_session(self, client, headers, sine_wav) -> int:
+        """Create + upload one trial + analyze; return the (now analyzed) session id."""
+        session_id = _create_session(client, headers)
+        assert (
+            _upload_trial(client, headers, session_id, _first_stimulus_id(), sine_wav(200.0)).status_code
+            == 201
+        )
+        assert (
+            client.post(f"/api/sessions/{session_id}/analyze", headers=headers).status_code
+            == 200
+        )
+        return session_id
+
+    def test_upload_rejected_when_session_not_pending(self, client, auth_headers, sine_wav):
+        """Upload guard: a non-pending session rejects further trials with 409."""
+        headers = auth_headers()
+        session_id = self._analyzed_session(client, headers, sine_wav)
+        response = _upload_trial(
+            client, headers, session_id, _first_stimulus_id(), sine_wav(200.0)
+        )
+        assert response.status_code == 409
+
+    def test_reset_discards_trials_and_keeps_number(self, client, auth_headers, sine_wav):
+        """Reset removes recordings + audio but keeps the session number."""
+        from voice_toolbox.storage import get_storage
+
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        upload = _upload_trial(
+            client, headers, session_id, _first_stimulus_id(), sine_wav(200.0)
+        )
+        assert upload.status_code == 201
+        audio_ref = upload.json()["audio_ref"]
+
+        before = client.get(f"/api/sessions/{session_id}", headers=headers).json()
+        assert before["status"] == "pending"
+        assert before["user_session_number"] == 1
+
+        response = client.post(f"/api/sessions/{session_id}/reset", headers=headers)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["status"] == "pending"
+        assert data["user_session_number"] == 1  # retained
+
+        # The stored audio is gone and the trial set is empty.
+        with pytest.raises(FileNotFoundError):
+            get_storage().load(audio_ref)
+        report = client.get(f"/api/sessions/{session_id}/report", headers=headers).json()
+        assert report["recordings"] == []
+
+    def test_reset_rejected_when_not_pending(self, client, auth_headers, sine_wav):
+        headers = auth_headers()
+        session_id = self._analyzed_session(client, headers, sine_wav)
+        response = client.post(f"/api/sessions/{session_id}/reset", headers=headers)
+        assert response.status_code == 409
+
+    def test_cancel_hard_deletes_session_and_audio(self, client, auth_headers, sine_wav):
+        from voice_toolbox.storage import get_storage
+
+        headers = auth_headers()
+        session_id = _create_session(client, headers)
+        upload = _upload_trial(
+            client, headers, session_id, _first_stimulus_id(), sine_wav(200.0)
+        )
+        assert upload.status_code == 201
+        audio_ref = upload.json()["audio_ref"]
+
+        assert (
+            client.post(f"/api/sessions/{session_id}/cancel", headers=headers).status_code
+            == 204
+        )
+        # The row is gone (404) and so is the audio.
+        assert client.get(f"/api/sessions/{session_id}", headers=headers).status_code == 404
+        with pytest.raises(FileNotFoundError):
+            get_storage().load(audio_ref)
+
+    def test_cancel_rejected_when_not_pending(self, client, auth_headers, sine_wav):
+        headers = auth_headers()
+        session_id = self._analyzed_session(client, headers, sine_wav)
+        response = client.post(f"/api/sessions/{session_id}/cancel", headers=headers)
+        assert response.status_code == 409

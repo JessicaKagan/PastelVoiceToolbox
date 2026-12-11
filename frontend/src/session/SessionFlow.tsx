@@ -34,12 +34,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { cn } from 'cn';
 
 import { ApiError } from '../api/client';
 import { listGoals } from '../api/goals';
-import { createSession, submitRatings, triggerAnalysis, uploadRecording } from '../api/sessions';
+import {
+    createSession,
+    resetSession,
+    submitRatings,
+    triggerAnalysis,
+    uploadRecording,
+} from '../api/sessions';
 import { listStimuli, type Stimulus } from '../api/stimuli';
 import { requestMicrophone, startRecording } from '../audio/capture';
 import type { Recorder } from '../audio/capture';
@@ -160,6 +166,16 @@ export function SessionFlow() {
     const [sessionPhase, setSessionPhase] = useState<SessionPhase>('mic');
     const [trialPhase, setTrialPhase] = useState<TrialPhase>('idle');
 
+    // Issue #79 resume-as-restart: the dashboard links to /session?resume=<id>
+    // when a pending session exists. We keep the same session id (and number)
+    // but discard its prior trials via resetSession when the session starts.
+    const [searchParams] = useSearchParams();
+    const resumeParam = searchParams.get('resume');
+    const resumingSessionId =
+        resumeParam !== null && !Number.isNaN(Number(resumeParam))
+            ? Number(resumeParam)
+            : null;
+
     const [micError, setMicError] = useState<string | null>(null);
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [sessionId, setSessionId] = useState<number | null>(null);
@@ -244,11 +260,19 @@ export function SessionFlow() {
         setFlowError(null);
         setIsStartingSession(true);
         try {
-            const session = await createSession({
-                rawAudioOptIn: keepRecordings,
-                stimulusSetVersion: selectedStimulus.version,
-            });
-            setSessionId(session.id);
+            if (resumingSessionId !== null) {
+                // Resume-as-restart (issue #79): discard the pending session's
+                // prior trials + audio, keep its session number, and re-record
+                // all three trials. The config step still re-picks a stimulus.
+                await resetSession(resumingSessionId);
+                setSessionId(resumingSessionId);
+            } else {
+                const session = await createSession({
+                    rawAudioOptIn: keepRecordings,
+                    stimulusSetVersion: selectedStimulus.version,
+                });
+                setSessionId(session.id);
+            }
             setSessionPhase('trials');
             setTrialPhase('idle');
         } catch (err) {

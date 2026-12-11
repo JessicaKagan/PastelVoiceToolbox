@@ -12,9 +12,14 @@ import pytest
 
 from voice_toolbox.config import settings
 from voice_toolbox.db.base import SessionLocal
-from voice_toolbox.db.models import Recording, Stimulus
+from voice_toolbox.db.models import Recording, Session as VoiceSession
+from voice_toolbox.db.models import Stimulus
 from voice_toolbox.storage import get_storage
-from voice_toolbox.workers.purge import purge_expired_recordings, run_purge_sweep
+from voice_toolbox.workers.purge import (
+    delete_stale_pending_sessions,
+    purge_expired_recordings,
+    run_purge_sweep,
+)
 from voice_toolbox.workers.rq_worker import build_scheduler
 
 
@@ -150,3 +155,82 @@ class TestPurgeSweep:
         finally:
             if scheduler.running:
                 scheduler.shutdown(wait=False)
+
+
+class TestStalePendingCleanup:
+    """Stale-pending session cleanup (issue #79): hard-delete after TTL."""
+
+    def _create_pending(self, client, headers) -> int:
+        response = client.post(
+            "/api/sessions", headers=headers, json={"stimulus_set_version": 1}
+        )
+        assert response.status_code == 201
+        return response.json()["id"]
+
+    def _backdate_created_at(self, session_id: int, hours: int) -> None:
+        db = SessionLocal()
+        try:
+            session = db.get(VoiceSession, session_id)
+            assert session is not None
+            session.created_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(
+                hours=hours
+            )
+            db.commit()
+        finally:
+            db.close()
+
+    def test_deletes_stale_pending(self, client, auth_headers):
+        headers = auth_headers()
+        session_id = self._create_pending(client, headers)
+        self._backdate_created_at(session_id, hours=settings.pending_session_ttl_hours + 1)
+
+        db = SessionLocal()
+        try:
+            count = delete_stale_pending_sessions(db)
+        finally:
+            db.close()
+        assert count == 1
+        db = SessionLocal()
+        try:
+            assert db.get(VoiceSession, session_id) is None
+        finally:
+            db.close()
+
+    def test_keeps_fresh_pending(self, client, auth_headers):
+        headers = auth_headers()
+        session_id = self._create_pending(client, headers)
+        # created_at is "now" (within TTL) — do NOT backdate.
+
+        db = SessionLocal()
+        try:
+            count = delete_stale_pending_sessions(db)
+        finally:
+            db.close()
+        assert count == 0
+        db = SessionLocal()
+        try:
+            assert db.get(VoiceSession, session_id) is not None
+        finally:
+            db.close()
+
+    def test_stale_pending_deletes_audio(self, client, auth_headers, sine_wav):
+        headers = auth_headers()
+        session_id = self._create_pending(client, headers)
+        with open(sine_wav(200.0), "rb") as f:
+            upload = client.post(
+                f"/api/sessions/{session_id}/recordings?stimulus_id={_first_stimulus_id()}",
+                headers=headers,
+                files={"file": ("trial.wav", f, "audio/wav")},
+            )
+        assert upload.status_code == 201
+        audio_ref = upload.json()["audio_ref"]
+        self._backdate_created_at(session_id, hours=settings.pending_session_ttl_hours + 1)
+
+        db = SessionLocal()
+        try:
+            count = delete_stale_pending_sessions(db)
+        finally:
+            db.close()
+        assert count == 1
+        with pytest.raises(FileNotFoundError):
+            get_storage().load(audio_ref)
