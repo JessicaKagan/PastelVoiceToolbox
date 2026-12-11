@@ -27,6 +27,7 @@ import {
 import { getDashboard, getTrends } from '../api/dashboard';
 import type { DashboardGoal } from '../api/dashboard';
 import { reBaseline } from '../api/goals';
+import { cancelSession } from '../api/sessions';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -94,6 +95,13 @@ export function DashboardScreen() {
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
     });
 
+    // Issue #79: canceling an abandoned pending session hard-deletes it, so it
+    // vanishes from "Recent sessions"; invalidate the dashboard to reflect that.
+    const cancelSessionMutation = useMutation({
+        mutationFn: (sessionId: number) => cancelSession(sessionId),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+    });
+
     if (dashboardQuery.isLoading || trendsQuery.isLoading) {
         return (
             <div className="flex min-h-svh items-center justify-center p-4 text-muted-foreground">
@@ -111,6 +119,9 @@ export function DashboardScreen() {
 
     const dashboard = dashboardQuery.data;
     const trends = trendsQuery.data.sessions;
+    // Issue #79: the most recent pending session drives the "Continue last
+    // session" entry point and gets Continue/Cancel actions in Recent sessions.
+    const latestPending = dashboard.sessions.find((session) => session.status === 'pending');
     const latestF0 = trends.at(-1)?.features.f0_mean_sustained ?? null;
     const f0Goal = dashboard.goals.find((goal) =>
         goal.components.some((component) => component.goal_type === 'f0_target'),
@@ -151,7 +162,9 @@ export function DashboardScreen() {
                         <Link to="/settings">Settings</Link>
                     </Button>
                     <Button asChild>
-                        <Link to="/session">Start a session</Link>
+                        <Link to={latestPending ? `/session?resume=${latestPending.id}` : '/session'}>
+                            {latestPending ? 'Continue last session' : 'Start a session'}
+                        </Link>
                     </Button>
                     <Button variant="outline" onClick={logout}>
                         Log out
@@ -280,19 +293,49 @@ export function DashboardScreen() {
                         <CardTitle>Recent sessions</CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-2">
-                        {dashboard.sessions.slice(0, 5).map((session) => (
-                            <Link
-                                // The route param is the global session id (the
-                                // backend looks reports up by id); only the
-                                // displayed label uses the per-user number.
-                                key={session.id}
-                                to={`/sessions/${session.id}/report`}
-                                className="text-sm text-primary underline-offset-4 hover:underline"
-                            >
-                                Session #{session.user_session_number} ·{' '}
-                                {formatDate(session.created_at)} · {session.status}
-                            </Link>
-                        ))}
+                        {dashboard.sessions.slice(0, 5).map((session) =>
+                            session.status === 'pending' ? (
+                                // Issue #79: a pending session is not reportable.
+                                // Offer Continue (resume-as-restart) or Cancel
+                                // (hard-delete) instead of a report link.
+                                <div
+                                    key={session.id}
+                                    className="flex items-center justify-between gap-2 text-sm"
+                                >
+                                    <span>
+                                        Session #{session.user_session_number} ·{' '}
+                                        {formatDate(session.created_at)} · {session.status}
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        <Button asChild variant="outline" size="sm">
+                                            <Link to={`/session?resume=${session.id}`}>
+                                                Continue
+                                            </Link>
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => cancelSessionMutation.mutate(session.id)}
+                                            disabled={cancelSessionMutation.isPending}
+                                        >
+                                            Cancel
+                                        </Button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <Link
+                                    // The route param is the global session id (the
+                                    // backend looks reports up by id); only the
+                                    // displayed label uses the per-user number.
+                                    key={session.id}
+                                    to={`/sessions/${session.id}/report`}
+                                    className="text-sm text-primary underline-offset-4 hover:underline"
+                                >
+                                    Session #{session.user_session_number} ·{' '}
+                                    {formatDate(session.created_at)} · {session.status}
+                                </Link>
+                            ),
+                        )}
                     </CardContent>
                 </Card>
             )}
