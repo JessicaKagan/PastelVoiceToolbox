@@ -143,8 +143,18 @@ async def upload_recording(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Upload one recording for a stimulus. Check ownership BEFORE writing."""
+    """Upload one recording for a stimulus. Check ownership BEFORE writing.
+
+    Only `pending` sessions accept uploads (issue #79): once a session leaves
+    the pre-analysis phase (analyzing/analyzed/failed — or it was canceled and
+    hard-deleted), further trials are rejected with 409. This closes the
+    "submit data for a session after we've written it off" hole.
+    """
     session = _get_owned_session(session_id, current_user, db)
+    if session.status != "pending":
+        raise HTTPException(
+            status_code=409, detail="This session is no longer accepting recordings"
+        )
 
     stimulus = db.get(Stimulus, stimulus_id)
     if stimulus is None:
