@@ -231,6 +231,36 @@ def trigger_analysis(
     return session
 
 
+@router.post("/sessions/{session_id}/reset", response_model=SessionOut)
+def reset_session(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> VoiceSession:
+    """Discard a pending session's prior trials for resume-as-restart (#79).
+
+    Deletes each recording's stored audio and row (the feature-vector cascade)
+    and clears the self-rating, but keeps the session number and created_at so
+    the user re-records all three trials under the same session. Only a
+    ``pending`` session can be reset; a session past that phase is a completed
+    (or failed) record and must not be wiped.
+    """
+    session = _get_owned_session(session_id, current_user, db)
+    if session.status != "pending":
+        raise HTTPException(
+            status_code=409, detail="Only pending sessions can be reset"
+        )
+    for recording in session.recordings:
+        get_storage().delete(recording.audio_ref)
+    # Clearing the relationship delete-orphans the recording rows (cascading to
+    # their feature vectors) and leaves a clean, empty pending session.
+    session.recordings.clear()
+    session.self_rating = None
+    db.commit()
+    db.refresh(session)
+    return session
+
+
 @router.get("/sessions/{session_id}", response_model=SessionOut)
 def get_session(
     session_id: int,
