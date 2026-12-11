@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     # purge within ~20 min of deletion (grace is 15 min).
     purge_sweep_interval_minutes: int = 5
 
+    # Pending-session TTL (issue #79): a session that stays in `pending`
+    # (created but never analyzed — e.g. the user reloaded or lost connection)
+    # past this age is hard-deleted by the sweep (row + stored audio). Default
+    # 24h gives a generous resume window, since resume-as-restart is the primary
+    # recovery path and this cleanup is defense-in-depth only.
+    pending_session_ttl_hours: int = 24
+
     # Encryption (M5 ticket §4.1). AES-256-GCM key for raw audio at rest.
     # Any-length secret; hashed to 32 bytes at use. Dev default for local
     # development — production MUST override via VOICE_TOOLBOX_ENCRYPTION_KEY
