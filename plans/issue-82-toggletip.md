@@ -49,7 +49,8 @@ interface ToggletipProps {
 }
 ```
 
-- **Trigger:** a small icon button (inline SVG info glyph) with `aria-label={label}`. `Popover.Trigger` manages `aria-expanded`/`aria-controls` and toggles on click, so mouse, keyboard (Tab to focus, Enter/Space to open), and touch all work. Default `side="bottom"`, `align="start"`, `sideOffset={4}`.
+- **Visible vs. accessible affordance.** The trigger is an **icon-only button** (an inline SVG info glyph, ⓘ) — that icon is the visible affordance for *all* users. The `label` prop is the **accessible name only**: it is wired to `aria-label` on the trigger and is *not* rendered as visible text, so screen readers announce e.g. "What does Weight mean?" while sighted users see the ⓘ glyph. This matches the [W3C APG tooltip pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/), which uses an icon trigger with an accessible name rather than visible trigger text. (The ⓘ glyph is a widely recognized "more info" convention, so icon-only is acceptable for discoverability; we do not add a `title` tooltip on the icon, as that would duplicate the toggletip.)
+- **Trigger behavior:** `Popover.Trigger` manages `aria-expanded`/`aria-controls` and toggles on click, so mouse, keyboard (Tab to focus, Enter/Space to open), and touch all work. Default `side="bottom"`, `align="start"`, `sideOffset={4}`.
 - **Content:** `Popover.Portal` + `Popover.Content` with a fixed readable width (e.g. `w-64`), styled with the shadcn tokens already in use (`bg-popover text-popover-foreground border rounded-lg p-3 text-sm shadow-md`), plus `z-50`. Radix handles collision/flip and focus management.
 - **Dismissal:** Radix Popover closes on trigger re-click, `Escape`, and outside-click — covering all three input methods.
 - **Doc comment** on the component states the "explanation, not configuration" rule: if a toggletip needs forms or complex controls, use a dialog or a screen instead.
