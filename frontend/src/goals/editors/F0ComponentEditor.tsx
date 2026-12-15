@@ -6,10 +6,19 @@ import { z } from 'zod';
 
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Toggletip } from '../../components/ui/toggletip';
 import { EditorActions } from './EditorActions';
 import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
+
+// TODO(owner): replace with final tooltip copy. Key points to convey
+// (plans/issue-82-toggletip.md §3.3): F0 = fundamental frequency, perceived
+// as pitch, in Hz; Min/Max define the target pitch range; higher Hz = higher
+// pitch, lower Hz = lower pitch; the range is a placeholder, not clinically
+// validated, adjust to your voice.
+const F0_HELP =
+    'TODO(owner): explain what F0 / the pitch target range means (Hz, higher = higher pitch, placeholder range).';
 
 const f0Schema = z
     .object({
@@ -44,7 +53,13 @@ export function F0ComponentEditor({ component, onSave, onRemove, isSaving }: Edi
             <p className="text-sm font-medium">Pitch target (f0_target)</p>
             <div className="flex flex-wrap items-end gap-3">
                 <div className="flex flex-col gap-1">
-                    <Label htmlFor={`f0Min-${component.id}`}>Min (Hz)</Label>
+                    <div className="flex items-center gap-1">
+                        <Label htmlFor={`f0Min-${component.id}`}>Min (Hz)</Label>
+                        <Toggletip
+                            label="What does the minimum pitch (Hz) mean?"
+                            content={F0_HELP}
+                        />
+                    </div>
                     <Input
                         id={`f0Min-${component.id}`}
                         type="number"
@@ -58,7 +73,13 @@ export function F0ComponentEditor({ component, onSave, onRemove, isSaving }: Edi
                     )}
                 </div>
                 <div className="flex flex-col gap-1">
-                    <Label htmlFor={`f0Max-${component.id}`}>Max (Hz)</Label>
+                    <div className="flex items-center gap-1">
+                        <Label htmlFor={`f0Max-${component.id}`}>Max (Hz)</Label>
+                        <Toggletip
+                            label="What does the maximum pitch (Hz) mean?"
+                            content={F0_HELP}
+                        />
+                    </div>
                     <Input
                         id={`f0Max-${component.id}`}
                         type="number"
