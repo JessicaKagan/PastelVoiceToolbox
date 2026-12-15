@@ -63,6 +63,28 @@ public-facing documentation about Pastel's technical workings. UI copy uses
 friendly terms: "practice prompt", "what you'll record", "vowel / sentence /
 passage".
 
+
+## UX Design and Accessibility
+### Toggletips (issue #82)
+
+Pastel is heavy on voice-pedagogy and audio-analysis terminology, but pages
+should stay uncluttered. A **toggletip** is a click/touch-activated popover
+that explains a term or concept on demand (the [W3C APG toggletip
+pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toggletip/)), built on
+Radix Popover. The reusable component lives at
+`src/components/ui/toggletip.tsx`.
+
+- **Trigger:** an icon-only ⓘ button — the visible affordance for all users.
+  The `label` prop is the accessible name only (`aria-label`), not rendered
+  as visible text, so screen readers announce e.g. "What does Weight mean?"
+  while sighted users see the ⓘ glyph.
+- **Dismissal:** trigger re-click, `Escape`, or outside-click — mouse,
+  keyboard, and touch all work.
+- **The rule — explanation, not configuration.** Toggletips are for
+  *explaining* a term or concept inline. If a toggletip needs forms or
+  complex controls, that's a sign to use a dialog, extend an existing
+  screen, or build a new screen instead.
+
 ## Project layout
 
 ```

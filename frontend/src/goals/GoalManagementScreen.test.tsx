@@ -215,4 +215,70 @@ describe('GoalManagementScreen', () => {
 
         await waitFor(() => expect(mockReBaseline).toHaveBeenCalledWith(1));
     });
+
+    // Toggletip coverage (issue #82). These assert on the stable trigger
+    // accessible names and the aria-expanded state, NOT on the tooltip copy —
+    // the owner authors the final prose, so the tests must survive copy edits.
+    it('renders toggletip triggers for the f0 editor and re-baseline', async () => {
+        renderGoals();
+
+        await screen.findByText('Raise pitch');
+        expect(screen.getByRole('button', { name: 'What does Weight mean?' })).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'What does the minimum pitch (Hz) mean?' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'What does the maximum pitch (Hz) mean?' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'What does Re-baseline mean?' }),
+        ).toBeInTheDocument();
+    });
+
+    it('opens a toggletip on click (copy-independent)', async () => {
+        const user = userEvent.setup();
+        renderGoals();
+
+        await screen.findByText('Raise pitch');
+        const trigger = screen.getByRole('button', { name: 'What does Weight mean?' });
+        expect(trigger).not.toHaveAttribute('aria-expanded', 'true');
+        await user.click(trigger);
+        expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('renders toggletip triggers for the resonance and zone editors', async () => {
+        mockListGoals.mockResolvedValue([
+            {
+                id: 5,
+                name: 'Mixed goal',
+                composition: { strategy: 'weighted_sum' },
+                status: 'active',
+                baseline_session_id: null,
+                components: [
+                    {
+                        id: 5,
+                        goal_type: 'resonance_trend',
+                        config: { direction: 'brighter' },
+                        weight: 1,
+                        required_features: ['f1_a', 'f2_a', 'f3_a'],
+                    },
+                    {
+                        id: 6,
+                        goal_type: 'zone_target',
+                        config: { feature_id: 'f2_a', target_zone: [1100, 1500] },
+                        weight: 1,
+                        required_features: ['f2_a'],
+                    },
+                ],
+            },
+        ]);
+        renderGoals();
+
+        await screen.findByText('Mixed goal');
+        expect(
+            screen.getByRole('button', { name: 'What does resonance direction mean?' }),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'What does Zone min mean?' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'What does Zone max mean?' })).toBeInTheDocument();
+    });
 });

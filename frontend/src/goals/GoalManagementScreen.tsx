@@ -20,7 +20,11 @@ import { listGoals, reBaseline, removeGoalComponent, updateGoalComponent } from 
 import type { Goal, UpdateGoalComponentInput } from '../api/goals';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { Toggletip } from '../components/ui/toggletip';
 import { ComponentEditor } from './editors';
+
+const REBASELINE_HELP =
+    `Re-baselining will take your most recent successful (analyzed) session and use it as the new reference point for your training sessions. This is handy if you've been away from Pastel for a while and want to ensure you're being scored on your current voice.`;
 
 export function GoalManagementScreen() {
     const queryClient = useQueryClient();
@@ -89,14 +93,20 @@ export function GoalManagementScreen() {
                 <Card key={goal.id}>
                     <CardHeader className="flex-row items-center justify-between">
                         <CardTitle>{goal.name}</CardTitle>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleReBaseline(goal)}
-                            disabled={reBaselineMutation.isPending}
-                        >
-                            Re-baseline
-                        </Button>
+                        <div className="flex items-center gap-1">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleReBaseline(goal)}
+                                disabled={reBaselineMutation.isPending}
+                            >
+                                Re-baseline
+                            </Button>
+                            <Toggletip
+                                label="What does Re-baseline mean?"
+                                content={REBASELINE_HELP}
+                            />
+                        </div>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-6">
                         {goal.components.map((component) => (

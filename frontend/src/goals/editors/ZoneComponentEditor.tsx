@@ -8,10 +8,14 @@ import { z } from 'zod';
 
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Toggletip } from '../../components/ui/toggletip';
 import { EditorActions } from './EditorActions';
 import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
+
+const ZONE_HELP =
+    `When you use a goal with a zone target, your objective is to reach and stay within a specific range for your chosen metric, instead of trying to raise or lower it to your satisfaction. As of 0.3, this is used for androgynous voice practice.`
 
 const zoneSchema = z
     .object({
@@ -58,7 +62,10 @@ export function ZoneComponentEditor({ component, onSave, onRemove, isSaving }: E
             </p>
             <div className="flex flex-wrap items-end gap-3">
                 <div className="flex flex-col gap-1">
-                    <Label htmlFor={`zoneMin-${component.id}`}>Zone min</Label>
+                    <div className="flex items-center gap-1">
+                        <Label htmlFor={`zoneMin-${component.id}`}>Zone min</Label>
+                        <Toggletip label="What does Zone min mean?" content={ZONE_HELP} />
+                    </div>
                     <Input
                         id={`zoneMin-${component.id}`}
                         type="number"
@@ -72,7 +79,10 @@ export function ZoneComponentEditor({ component, onSave, onRemove, isSaving }: E
                     )}
                 </div>
                 <div className="flex flex-col gap-1">
-                    <Label htmlFor={`zoneMax-${component.id}`}>Zone max</Label>
+                    <div className="flex items-center gap-1">
+                        <Label htmlFor={`zoneMax-${component.id}`}>Zone max</Label>
+                        <Toggletip label="What does Zone max mean?" content={ZONE_HELP} />
+                    </div>
                     <Input
                         id={`zoneMax-${component.id}`}
                         type="number"
