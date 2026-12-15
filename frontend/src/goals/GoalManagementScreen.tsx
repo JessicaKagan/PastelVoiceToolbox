@@ -20,7 +20,15 @@ import { listGoals, reBaseline, removeGoalComponent, updateGoalComponent } from 
 import type { Goal, UpdateGoalComponentInput } from '../api/goals';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { Toggletip } from '../components/ui/toggletip';
 import { ComponentEditor } from './editors';
+
+// TODO(owner): replace with final tooltip copy. Key points to convey
+// (plans/issue-82-toggletip.md §3.3): baseline = the reference session
+// progress is measured against; re-baseline sets the most recent analyzed
+// session as the new reference point; progress is then measured from it.
+const REBASELINE_HELP =
+    'TODO(owner): explain what re-baselining does (sets the most recent analyzed session as the new reference point for progress).';
 
 export function GoalManagementScreen() {
     const queryClient = useQueryClient();
@@ -89,14 +97,20 @@ export function GoalManagementScreen() {
                 <Card key={goal.id}>
                     <CardHeader className="flex-row items-center justify-between">
                         <CardTitle>{goal.name}</CardTitle>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleReBaseline(goal)}
-                            disabled={reBaselineMutation.isPending}
-                        >
-                            Re-baseline
-                        </Button>
+                        <div className="flex items-center gap-1">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleReBaseline(goal)}
+                                disabled={reBaselineMutation.isPending}
+                            >
+                                Re-baseline
+                            </Button>
+                            <Toggletip
+                                label="What does Re-baseline mean?"
+                                content={REBASELINE_HELP}
+                            />
+                        </div>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-6">
                         {goal.components.map((component) => (
