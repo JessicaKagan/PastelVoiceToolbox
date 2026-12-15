@@ -8,10 +8,19 @@ import { z } from 'zod';
 
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Toggletip } from '../../components/ui/toggletip';
 import { EditorActions } from './EditorActions';
 import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
+
+// TODO(owner): replace with final tooltip copy. Key points to convey
+// (plans/issue-82-toggletip.md §3.3): a zone defines a target range for one
+// feature (pitch, resonance, or pitch variability) to converge into; used for
+// androgynous-voice goals to reach a perceptual middle rather than
+// maximize/minimize; Zone min/max = that range.
+const ZONE_HELP =
+    'TODO(owner): explain what a zone target is (a range for one feature to converge into, e.g. for androgynous voice goals).';
 
 const zoneSchema = z
     .object({
@@ -58,7 +67,10 @@ export function ZoneComponentEditor({ component, onSave, onRemove, isSaving }: E
             </p>
             <div className="flex flex-wrap items-end gap-3">
                 <div className="flex flex-col gap-1">
-                    <Label htmlFor={`zoneMin-${component.id}`}>Zone min</Label>
+                    <div className="flex items-center gap-1">
+                        <Label htmlFor={`zoneMin-${component.id}`}>Zone min</Label>
+                        <Toggletip label="What does Zone min mean?" content={ZONE_HELP} />
+                    </div>
                     <Input
                         id={`zoneMin-${component.id}`}
                         type="number"
@@ -72,7 +84,10 @@ export function ZoneComponentEditor({ component, onSave, onRemove, isSaving }: E
                     )}
                 </div>
                 <div className="flex flex-col gap-1">
-                    <Label htmlFor={`zoneMax-${component.id}`}>Zone max</Label>
+                    <div className="flex items-center gap-1">
+                        <Label htmlFor={`zoneMax-${component.id}`}>Zone max</Label>
+                        <Toggletip label="What does Zone max mean?" content={ZONE_HELP} />
+                    </div>
                     <Input
                         id={`zoneMax-${component.id}`}
                         type="number"
