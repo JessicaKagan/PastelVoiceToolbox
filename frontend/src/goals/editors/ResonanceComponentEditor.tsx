@@ -11,12 +11,8 @@ import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
 
-// TODO(owner): replace with final tooltip copy. Key points to convey
-// (plans/issue-82-toggletip.md §3.3): resonance = voice timbre/quality shaped
-// by the vocal tract; F2 = second formant, strongly affects perceived
-// brightness; brighter = F2 up, darker = F2 down.
 const RESONANCE_HELP =
-    'TODO(owner): explain what resonance direction means (F2, brighter = F2 up, darker = F2 down).';
+    `Resonance is responsible for your voice sounding different than that of another person's, even if both of you speak or sing the same pitch. When you're training resonance, we measure the second formant (F2), which rises if your voice gets brighter, and falls if your voice gets darker.`;
 
 const resonanceSchema = z.object({
     direction: z.enum(['brighter', 'darker']),

@@ -6,12 +6,8 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Toggletip } from '../../components/ui/toggletip';
 
-// TODO(owner): replace with final tooltip copy. Key points to convey
-// (plans/issue-82-toggletip.md §3.3): weight is a 0–10 number; how much this
-// component matters relative to the goal's other components when overall
-// progress is computed; higher = counts more; default 1.
 const WEIGHT_HELP =
-    'TODO(owner): explain what a component weight means (0–10, relative importance in the goal score).';
+    `How much this goal component matters relative to other goal components when computing your score for a session. This can range from 0-10, with a weight of 0 completely ignoring the goal (remember that you can remove the goal if you no longer want to work on it at all), and 10 indicating that it's extremely important.`;
 
 interface WeightFieldProps<T extends FieldValues> {
     id: string;

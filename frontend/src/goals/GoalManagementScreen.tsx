@@ -23,12 +23,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Toggletip } from '../components/ui/toggletip';
 import { ComponentEditor } from './editors';
 
-// TODO(owner): replace with final tooltip copy. Key points to convey
-// (plans/issue-82-toggletip.md §3.3): baseline = the reference session
-// progress is measured against; re-baseline sets the most recent analyzed
-// session as the new reference point; progress is then measured from it.
 const REBASELINE_HELP =
-    'TODO(owner): explain what re-baselining does (sets the most recent analyzed session as the new reference point for progress).';
+    `Re-baselining will take your most recent successful (analyzed) session and use it as the new reference point for your training sessions. This is handy if you've been away from Pastel for a while and want to ensure you're being scored on your current voice.`;
 
 export function GoalManagementScreen() {
     const queryClient = useQueryClient();

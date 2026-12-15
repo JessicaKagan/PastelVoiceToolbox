@@ -14,13 +14,8 @@ import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
 
-// TODO(owner): replace with final tooltip copy. Key points to convey
-// (plans/issue-82-toggletip.md §3.3): a zone defines a target range for one
-// feature (pitch, resonance, or pitch variability) to converge into; used for
-// androgynous-voice goals to reach a perceptual middle rather than
-// maximize/minimize; Zone min/max = that range.
 const ZONE_HELP =
-    'TODO(owner): explain what a zone target is (a range for one feature to converge into, e.g. for androgynous voice goals).';
+    `When you use a goal with a zone target, your objective is to reach and stay within a specific range for your chosen metric, instead of trying to raise or lower it to your satisfaction. As of 0.3, this is used for androgynous voice practice.`
 
 const zoneSchema = z
     .object({

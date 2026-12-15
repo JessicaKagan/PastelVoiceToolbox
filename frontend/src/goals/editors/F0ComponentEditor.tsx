@@ -12,13 +12,8 @@ import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
 
-// TODO(owner): replace with final tooltip copy. Key points to convey
-// (plans/issue-82-toggletip.md §3.3): F0 = fundamental frequency, perceived
-// as pitch, in Hz; Min/Max define the target pitch range; higher Hz = higher
-// pitch, lower Hz = lower pitch; the range is a placeholder, not clinically
-// validated, adjust to your voice.
 const F0_HELP =
-    'TODO(owner): explain what F0 / the pitch target range means (Hz, higher = higher pitch, placeholder range).';
+    `The fundamental frequency (F0) of your voice is a measure of its perceived pitch; in short, how high or low your voice sounds. As of 0.3, the initial range here is a placeholder that hasn't been clinically validated. Feel free to adjust it to match your goals!`;
 
 const f0Schema = z
     .object({
