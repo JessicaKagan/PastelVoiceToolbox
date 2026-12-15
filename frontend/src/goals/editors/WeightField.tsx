@@ -4,6 +4,14 @@ import type { FieldValues, Path, UseFormRegister } from 'react-hook-form';
 
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Toggletip } from '../../components/ui/toggletip';
+
+// TODO(owner): replace with final tooltip copy. Key points to convey
+// (plans/issue-82-toggletip.md §3.3): weight is a 0–10 number; how much this
+// component matters relative to the goal's other components when overall
+// progress is computed; higher = counts more; default 1.
+const WEIGHT_HELP =
+    'TODO(owner): explain what a component weight means (0–10, relative importance in the goal score).';
 
 interface WeightFieldProps<T extends FieldValues> {
     id: string;
@@ -16,7 +24,10 @@ interface WeightFieldProps<T extends FieldValues> {
 export function WeightField<T extends FieldValues>({ id, register, error }: WeightFieldProps<T>) {
     return (
         <div className="flex flex-col gap-1">
-            <Label htmlFor={id}>Weight</Label>
+            <div className="flex items-center gap-1">
+                <Label htmlFor={id}>Weight</Label>
+                <Toggletip label="What does Weight mean?" content={WEIGHT_HELP} />
+            </div>
             <Input
                 id={id}
                 type="number"
