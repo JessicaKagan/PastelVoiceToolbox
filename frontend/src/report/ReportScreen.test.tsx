@@ -94,12 +94,15 @@ describe('ReportScreen', () => {
     it('renders per-trial quality, median features, and the pitch contour', async () => {
         renderReport();
 
-        // Quality: one entry per trial, with the checks as data.
+        // Quality: one entry per trial; all checks pass, so each trial shows
+        // the all-passed state (issue #84).
         const firstTrial = await screen.findByTestId('quality-trial-0');
         expect(JSON.parse(firstTrial.dataset.checks ?? '{}')).toEqual({
             snr: 'pass',
             duration: 'pass',
         });
+        expect(firstTrial.dataset.qualityState).toBe('passed');
+        expect(within(firstTrial).getByText('All quality checks passed')).toBeInTheDocument();
         expect(screen.getByTestId('quality-trial-1')).toBeInTheDocument();
 
         // Features: median of [200, 220] = 210; median of [700, 740] = 720.
@@ -109,6 +112,90 @@ describe('ReportScreen', () => {
         // Contour: the chart renders inside the contour card.
         const contourCard = screen.getByTestId('report-contour');
         expect(await within(contourCard).findByTestId('line-chart')).toBeInTheDocument();
+    });
+
+    it('shows only the failed checks with pretty names and severity icons', async () => {
+        mockGetReport.mockResolvedValue({
+            session_id: 1,
+            user_session_number: 1,
+            status: 'analyzed',
+            recordings: [
+                {
+                    id: 1,
+                    stimulus_id: 1,
+                    quality: {
+                        checks: { snr: 'reject', duration: 'pass', device_change: 'flag' },
+                    },
+                    features: { f0: 200 },
+                    extractor_version: 'v1',
+                },
+            ],
+        });
+
+        renderReport();
+
+        const trial = await screen.findByTestId('quality-trial-0');
+        expect(trial.dataset.qualityState).toBe('failed');
+
+        // Pretty labels are shown; the raw slugs are not.
+        expect(within(trial).getByText('Signal-to-noise ratio')).toBeInTheDocument();
+        expect(within(trial).getByText('Recording device')).toBeInTheDocument();
+        expect(within(trial).queryByText('snr')).not.toBeInTheDocument();
+        expect(within(trial).queryByText('device_change')).not.toBeInTheDocument();
+
+        // The passing check is hidden.
+        expect(within(trial).queryByText('Duration')).not.toBeInTheDocument();
+
+        // Each failed check row carries its internal name + result for the UI contract.
+        const snrRow = within(trial).getByText('Signal-to-noise ratio').closest('li');
+        expect(snrRow?.dataset.checkName).toBe('snr');
+        expect(snrRow?.dataset.checkResult).toBe('reject');
+        const deviceRow = within(trial).getByText('Recording device').closest('li');
+        expect(deviceRow?.dataset.checkName).toBe('device_change');
+        expect(deviceRow?.dataset.checkResult).toBe('flag');
+    });
+
+    it('opens a failed check\u2019s toggletip to explain the check and how to fix it', async () => {
+        const user = userEvent.setup();
+        mockGetReport.mockResolvedValue({
+            session_id: 1,
+            user_session_number: 1,
+            status: 'analyzed',
+            recordings: [
+                {
+                    id: 1,
+                    stimulus_id: 1,
+                    quality: { checks: { snr: 'reject' } },
+                    features: { f0: 200 },
+                    extractor_version: 'v1',
+                },
+            ],
+        });
+
+        renderReport();
+
+        const trial = await screen.findByTestId('quality-trial-0');
+        const trigger = within(trial).getByRole('button', {
+            name: /what does signal-to-noise ratio mean/i,
+        });
+        await user.click(trigger);
+
+        // The toggletip content (what the check measures + how to fix it) is revealed.
+        expect(await screen.findByText(/how much louder your voice is/i)).toBeInTheDocument();
+        expect(screen.getByText(/record in a quiet room/i)).toBeInTheDocument();
+    });
+
+    it('shows an empty state when the session has no trials', async () => {
+        mockGetReport.mockResolvedValue({
+            session_id: 1,
+            user_session_number: 1,
+            status: 'analyzed',
+            recordings: [],
+        });
+
+        renderReport();
+
+        expect(await screen.findByTestId('quality-empty')).toBeInTheDocument();
     });
 
     it('computes baseline deltas from the baseline session report', async () => {
