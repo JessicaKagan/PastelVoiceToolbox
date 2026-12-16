@@ -14,6 +14,9 @@
 // - Deletion UX (M5 §5.4): each trial has a Delete action that soft-deletes
 //   the recording and swaps to a "Deleted — Undo" affordance (no warning
 //   dialog). Deleted trials are excluded from the session medians.
+// - Quality card (issue #84): each trial shows either "All quality checks
+//   passed" or the specific checks that failed — pretty-printed, with a
+//   severity icon and a toggletip (copy in report/qualityChecks.ts).
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -33,14 +36,12 @@ import { getDashboard } from '../api/dashboard';
 import { deleteRecording, getContour, getReport, undeleteRecording } from '../api/sessions';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { CheckIcon, RejectIcon, WarningIcon } from '../components/ui/icons';
+import { Toggletip } from '../components/ui/toggletip';
 import { formatValue } from '../lib/format';
 import { medianFeatures } from '../lib/stats';
-
-const CHECK_LABELS: Record<string, string> = {
-    pass: 'text-emerald-600',
-    flag: 'text-amber-600',
-    reject: 'text-destructive',
-};
+import { CHECK_INFO, qualityState, SEVERITY_CLASSES } from './qualityChecks';
+import type { CheckResult } from './qualityChecks';
 
 export function ReportScreen() {
     const { sessionId: sessionIdParam } = useParams();
@@ -191,52 +192,101 @@ export function ReportScreen() {
                     <CardTitle>Quality</CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
-                    {report.recordings.map((recording, index) => {
-                        const checks = (recording.quality.checks ?? {}) as Record<string, string>;
-                        return (
-                            <div
-                                key={recording.id}
-                                data-testid={`quality-trial-${index}`}
-                                data-checks={JSON.stringify(checks)}
-                                data-deleted={deletedIds.has(recording.id)}
-                                className="flex flex-col gap-1"
-                            >
-                                <div className="flex items-center justify-between">
-                                    <p className="text-sm font-medium">Trial {index + 1}</p>
-                                    {deletedIds.has(recording.id) ? (
-                                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                            <span>Deleted</span>
+                    {report.recordings.length === 0 ? (
+                        <p data-testid="quality-empty" className="text-sm text-muted-foreground">
+                            No trials to show — this session has no recordings.
+                        </p>
+                    ) : (
+                        report.recordings.map((recording, index) => {
+                            const checks = (recording.quality.checks ?? {}) as Record<
+                                string,
+                                CheckResult
+                            >;
+                            const state = qualityState(checks);
+                            const failedChecks = Object.entries(checks).filter(
+                                ([, result]) => result !== 'pass',
+                            );
+                            return (
+                                <div
+                                    key={recording.id}
+                                    data-testid={`quality-trial-${index}`}
+                                    data-checks={JSON.stringify(checks)}
+                                    data-quality-state={state}
+                                    data-deleted={deletedIds.has(recording.id)}
+                                    className="flex flex-col gap-1"
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-sm font-medium">Trial {index + 1}</p>
+                                        {deletedIds.has(recording.id) ? (
+                                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                                <span>Deleted</span>
+                                                <Button
+                                                    variant="link"
+                                                    size="sm"
+                                                    onClick={() => handleUndo(recording.id)}
+                                                >
+                                                    Undo
+                                                </Button>
+                                            </div>
+                                        ) : (
                                             <Button
-                                                variant="link"
+                                                variant="ghost"
                                                 size="sm"
-                                                onClick={() => handleUndo(recording.id)}
+                                                onClick={() => handleDelete(recording.id)}
                                             >
-                                                Undo
+                                                Delete
                                             </Button>
-                                        </div>
-                                    ) : (
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => handleDelete(recording.id)}
+                                        )}
+                                    </div>
+                                    {state === 'passed' ? (
+                                        <p
+                                            data-testid={`quality-passed-${index}`}
+                                            className="flex items-center gap-2 text-sm text-emerald-600"
                                         >
-                                            Delete
-                                        </Button>
+                                            <CheckIcon className="size-4 shrink-0" />
+                                            All quality checks passed
+                                        </p>
+                                    ) : (
+                                        <ul className="flex flex-col gap-1.5 text-sm">
+                                            {failedChecks.map(([checkName, result]) => {
+                                                const info = CHECK_INFO[checkName];
+                                                return (
+                                                    <li
+                                                        key={checkName}
+                                                        data-check-name={checkName}
+                                                        data-check-result={result}
+                                                        className={`flex items-center gap-2 ${
+                                                            SEVERITY_CLASSES[result]
+                                                        }`}
+                                                    >
+                                                        {result === 'flag' ? (
+                                                            <WarningIcon className="size-4 shrink-0" />
+                                                        ) : (
+                                                            <RejectIcon className="size-4 shrink-0" />
+                                                        )}
+                                                        <span>{info?.label ?? checkName}</span>
+                                                        {info && (
+                                                            <Toggletip
+                                                                label={`What does ${info.label} mean?`}
+                                                                content={
+                                                                    <>
+                                                                        <p>{info.measures}</p>
+                                                                        <p className="mt-2">
+                                                                            {info.howToFix}
+                                                                        </p>
+                                                                    </>
+                                                                }
+                                                            />
+                                                        )}
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
                                     )}
                                 </div>
-                                <div className="flex flex-wrap gap-3 text-sm">
-                                    {Object.entries(checks).map(([checkName, result]) => (
-                                        <span
-                                            key={checkName}
-                                            className={CHECK_LABELS[result] ?? 'text-muted-foreground'}
-                                        >
-                                            {checkName}: {result}
-                                        </span>
-                                    ))}
-                                </div>
-                            </div>
-                        );
-                    })}
+                            );
+                        })
+                    )}
                 </CardContent>
             </Card>
 
