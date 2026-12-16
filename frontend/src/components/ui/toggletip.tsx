@@ -16,6 +16,8 @@
 import { Popover } from 'radix-ui';
 import { cn } from 'cn';
 
+import { InfoIcon } from './icons';
+
 interface ToggletipProps {
     /** Accessible name for the trigger button, e.g. "What does Weight mean?" */
     label: string;
@@ -41,16 +43,7 @@ export function Toggletip({
                     aria-label={label}
                     className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
-                    <svg viewBox="0 0 16 16" fill="none" className="size-3.5" aria-hidden="true">
-                        <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.5" />
-                        <path
-                            d="M8 7.25V10.5"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                        />
-                        <circle cx="8" cy="4.75" r="0.75" fill="currentColor" />
-                    </svg>
+                    <InfoIcon className="size-3.5" />
                 </button>
             </Popover.Trigger>
             <Popover.Portal>
