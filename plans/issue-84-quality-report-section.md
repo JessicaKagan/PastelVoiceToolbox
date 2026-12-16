@@ -58,11 +58,13 @@ The raw detail strings (e.g. "SNR 18.3 dB below 20.0 dB") are debugging messages
 
 ### 3.4 Severity icons (decision)
 
-Inline SVG icons, **no new icon dependency** (consistent with issue #82's no-lucide decision):
+Icons live in a **central module** [`frontend/src/components/ui/icons.tsx`](../frontend/src/components/ui/icons.tsx) (issue #84 review — Pastel will reuse these, so they are not inlined per-screen), **no new icon dependency** (consistent with issue #82's no-lucide decision):
 
-- `flag` → warning triangle, `text-amber-600`
-- `reject` → X-circle, `text-destructive`
-- All-passed state → check-circle, `text-emerald-600`
+- `flag` → `WarningIcon` (triangle), `text-amber-600`
+- `reject` → `RejectIcon` (X-circle), `text-destructive`
+- All-passed state → `CheckIcon` (check-circle), `text-emerald-600`
+
+The toggletip's info glyph also moves to the central module (`InfoIcon`), removing the inline SVG in `toggletip.tsx`.
 
 ### 3.5 Toggletip content — key points (owner authors the prose)
 
@@ -97,7 +99,9 @@ None.
 ### 4.2 Frontend
 
 - **New** `src/report/qualityChecks.ts` — `CHECK_INFO` map + severity-icon metadata.
-- **Edit** `src/report/ReportScreen.tsx` — rework the Quality card (states in §3.6), inline SVG icons, toggletips.
+- **New** `src/components/ui/icons.tsx` — central SVG icon set (`CheckIcon`, `WarningIcon`, `RejectIcon`, `InfoIcon`).
+- **Edit** `src/report/ReportScreen.tsx` — rework the Quality card (states in §3.6), icons from the central module, toggletips.
+- **Edit** `src/components/ui/toggletip.tsx` — use `InfoIcon` from the central module.
 - **Edit** `src/report/ReportScreen.test.tsx` — update existing assertions; add coverage for the new states.
 - **Edit** `frontend/README.md` — brief note on the quality-card pattern (only if it adds value beyond the existing Toggletips section).
 
@@ -134,3 +138,4 @@ None.
 - **Audio playback from the report screen** — deferred to a separate ticket (streaming + bandwidth/devops questions).
 - **All-trials-deleted cleanup + session deletion** — deferred to a separate ticket (purge-worker cleanup of sessions with no active recordings; whether users can delete a session from its report screen).
 - Whether the "no trials" empty state should also appear on the Measurements/Contour cards — out of scope here (Quality card only).
+- Migrating `SessionFlow.tsx`'s inline checkmark to the central icons module — deferred (different screen; out of scope for this ticket).
