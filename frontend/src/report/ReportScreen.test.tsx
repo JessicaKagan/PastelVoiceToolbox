@@ -69,14 +69,14 @@ describe('ReportScreen', () => {
                     id: 1,
                     stimulus_id: 1,
                     quality: { checks: { snr: 'pass', duration: 'pass' } },
-                    features: { f0: 200, f1: 700 },
+                    features: { f0_mean_sustained: 200, f2_a: 700 },
                     extractor_version: 'v1',
                 },
                 {
                     id: 2,
                     stimulus_id: 1,
                     quality: { checks: { snr: 'pass', duration: 'pass' } },
-                    features: { f0: 220, f1: 740 },
+                    features: { f0_mean_sustained: 220, f2_a: 740 },
                     extractor_version: 'v1',
                 },
             ],
@@ -106,8 +106,14 @@ describe('ReportScreen', () => {
         expect(screen.getByTestId('quality-trial-1')).toBeInTheDocument();
 
         // Features: median of [200, 220] = 210; median of [700, 740] = 720.
-        expect(screen.getByTestId('feature-f0').dataset.value).toBe('210');
-        expect(screen.getByTestId('feature-f1').dataset.value).toBe('720');
+        expect(screen.getByTestId('feature-f0_mean_sustained').dataset.value).toBe('210');
+        expect(screen.getByTestId('feature-f2_a').dataset.value).toBe('720');
+
+        // Pretty feature names render; raw slugs are absent (issue #86).
+        expect(screen.getByText('Pitch (F0)')).toBeInTheDocument();
+        expect(screen.getByText('Resonance (F2)')).toBeInTheDocument();
+        expect(screen.queryByText('f0_mean_sustained')).not.toBeInTheDocument();
+        expect(screen.queryByText('f2_a')).not.toBeInTheDocument();
 
         // Contour: the chart renders inside the contour card.
         const contourCard = screen.getByTestId('report-contour');
@@ -126,7 +132,7 @@ describe('ReportScreen', () => {
                     quality: {
                         checks: { snr: 'reject', duration: 'pass', device_change: 'flag' },
                     },
-                    features: { f0: 200 },
+                    features: { f0_mean_sustained: 200 },
                     extractor_version: 'v1',
                 },
             ],
@@ -166,7 +172,7 @@ describe('ReportScreen', () => {
                     id: 1,
                     stimulus_id: 1,
                     quality: { checks: { snr: 'reject' } },
-                    features: { f0: 200 },
+                    features: { f0_mean_sustained: 200 },
                     extractor_version: 'v1',
                 },
             ],
@@ -183,6 +189,51 @@ describe('ReportScreen', () => {
         // The toggletip content (what the check measures + how to fix it) is revealed.
         expect(await screen.findByText(/how much louder your voice is/i)).toBeInTheDocument();
         expect(screen.getByText(/record in a quiet room/i)).toBeInTheDocument();
+    });
+
+    it('opens a feature toggletip to explain what the measurement means', async () => {
+        const user = userEvent.setup();
+        renderReport();
+
+        const trigger = await screen.findByRole('button', {
+            name: /what does pitch \(f0\) mean/i,
+        });
+        expect(trigger).not.toHaveAttribute('aria-expanded', 'true');
+        await user.click(trigger);
+        expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        // The toggletip content is revealed in a popover dialog (stable
+        // structural hook — the copy is a placeholder awaiting the owner).
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('shows an error state when no features were extracted from any recording', async () => {
+        mockGetReport.mockResolvedValue({
+            session_id: 1,
+            user_session_number: 1,
+            status: 'analyzed',
+            recordings: [
+                {
+                    id: 1,
+                    stimulus_id: 1,
+                    quality: { checks: { snr: 'pass' } },
+                    features: null,
+                    extractor_version: 'v1',
+                },
+                {
+                    id: 2,
+                    stimulus_id: 1,
+                    quality: { checks: { snr: 'pass' } },
+                    features: null,
+                    extractor_version: 'v1',
+                },
+            ],
+        });
+
+        renderReport();
+
+        expect(await screen.findByTestId('measurements-empty')).toBeInTheDocument();
+        // The table (and its feature rows) is replaced by the error state.
+        expect(screen.queryByTestId('feature-f0_mean_sustained')).not.toBeInTheDocument();
     });
 
     it('shows an empty state when the session has no trials', async () => {
@@ -223,7 +274,10 @@ describe('ReportScreen', () => {
                         stimulus_id: 1,
                         quality: { checks: {} },
                         // Baseline (2) f0 = 190; current (1) f0 = 200.
-                        features: { f0: sessionId === 2 ? 190 : 200, f1: 700 },
+                        features: {
+                            f0_mean_sustained: sessionId === 2 ? 190 : 200,
+                            f2_a: 700,
+                        },
                         extractor_version: 'v1',
                     },
                 ],
@@ -234,9 +288,9 @@ describe('ReportScreen', () => {
 
         // The baseline report loads asynchronously; wait for the deltas.
         await waitFor(() =>
-            expect(screen.getByTestId('feature-f0').dataset.delta).toBe('+10'),
+            expect(screen.getByTestId('feature-f0_mean_sustained').dataset.delta).toBe('+10'),
         );
-        expect(screen.getByTestId('feature-f1').dataset.delta).toBe('+0');
+        expect(screen.getByTestId('feature-f2_a').dataset.delta).toBe('+0');
     });
 
     it('explains that the contour is unavailable when the audio was not retained', async () => {
@@ -309,12 +363,16 @@ describe('ReportScreen', () => {
         renderReport();
 
         // Median f0 of [200, 220] = 210 before deletion.
-        await waitFor(() => expect(screen.getByTestId('feature-f0').dataset.value).toBe('210'));
+        await waitFor(() =>
+            expect(screen.getByTestId('feature-f0_mean_sustained').dataset.value).toBe('210'),
+        );
 
         const firstTrial = await screen.findByTestId('quality-trial-0');
         await user.click(within(firstTrial).getByRole('button', { name: /delete/i }));
 
         // After deleting the 200 Hz trial, the median is the remaining 220.
-        await waitFor(() => expect(screen.getByTestId('feature-f0').dataset.value).toBe('220'));
+        await waitFor(() =>
+            expect(screen.getByTestId('feature-f0_mean_sustained').dataset.value).toBe('220'),
+        );
     });
 });
