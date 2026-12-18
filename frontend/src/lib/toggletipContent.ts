@@ -128,102 +128,102 @@ export interface FeatureInfo {
  */
 export const FEATURE_INFO: Record<string, FeatureInfo> = {
     f0_mean_sustained: {
-        label: 'Pitch (F0)',
+        label: `Pitch (F0)`,
         measures:
-            '[PLACEHOLDER — the mean fundamental frequency (F0) in Hz measured on the sustained /a/ vowel; describe what F0 is (perceived pitch) and the units (Hz).]',
+            `The average fundamental frequency (F0) in Hz, measured on a sustained /a/ vowel.`,
         whyItMatters:
-            '[PLACEHOLDER — why average pitch matters to voice training; backs the pitch-target (f0_target) goal.]',
+            `The fundamental frequency (F0) of your voice is a measure of its perceived pitch; in short, how high or low your voice sounds.`,
     },
     f0_mean_speech: {
-        label: 'Pitch (speech)',
+        label: `Pitch (speech)`,
         measures:
-            '[PLACEHOLDER — the mean fundamental frequency (F0) in Hz measured on the sentence/passage speech stimulus; describe what F0 is and the units (Hz).]',
+            `The average fundamental frequency (F0) in Hz, measured from you reading either a sentence or full passage's worth of text.`,
         whyItMatters:
-            '[PLACEHOLDER — why average speaking pitch matters to voice training and which goal/voice-quality aspect it backs.]',
+            `The fundamental frequency (F0) of your voice is a measure of its perceived pitch; in short, how high or low your voice sounds. Compared to vowel training, this metric also measures your ability to maintain your desired pitch over a longer period of time.`,
     },
     f0_sd_speech: {
-        label: 'Pitch variability',
+        label: `Pitch variability`,
         measures:
-            '[PLACEHOLDER — the standard deviation of F0 in Hz over the speech stimulus, i.e. how much pitch varies while speaking; units (Hz).]',
+            `How much your voice's pitch varies throughout the recording (the standard deviation of F0 in Hz).`,
         whyItMatters:
-            '[PLACEHOLDER — why pitch variability matters (monotone vs. expressive speech); backs the pitch-variability zone targets (zone_target on f0_sd_speech).]',
+            `When you train with a zone target goal (like vocal androgyny), you're scored in part on how successfully you keep your pitch from varying too much from your chosen zone. Otherwise, how much you vary pitch as part of your vocal expression (prosody) can affect how your voice is subjectively gendered by others; for instance, stereotypically feminine speech in Anglophone countries is more pitch-variable than stereotypically masculine speech.`,
     },
     f1_a: {
-        label: 'Formant F1 (/a/)',
+        label: `Formant F1 (/a/)`,
         measures:
-            '[PLACEHOLDER — the first formant (F1) in Hz measured on the sustained /a/ vowel; describe what formants are (vocal-tract resonances shaping timbre) and the units (Hz).]',
+            `Formants are concentrations of acoustic energy around a specific frequency. This is the first formant (F1) in Hz, measured on a sustained /a/ vowel.`,
         whyItMatters:
-            '[PLACEHOLDER — why F1 matters to voice training and which goal/voice-quality aspect it backs.]',
+            `F1 varies with vowel height (how close your tongue is to the roof of your mouth) and larynx position. As of 0.3.0, it's currently only included for comprehensiveness.`,
     },
     f2_a: {
-        label: 'Resonance (F2)',
+        label: `Resonance (F2)`,
         measures:
-            '[PLACEHOLDER — the second formant (F2) in Hz measured on the sustained /a/ vowel; describe what F2 is (the resonance that tracks brightness/darkness) and the units (Hz).]',
+            `Formants are concentrations of acoustic energy around a specific frequency. This is the second formant (F2) in Hz, measured on a sustained /a/ vowel.`,
         whyItMatters:
-            '[PLACEHOLDER — why F2 matters to resonance training; backs the resonance_trend goal.]',
+            `F2 varies with vowel backness (how close your tongue is to the back of your oral cavity) and larynx position. It broadly corresponds to your vocal resonance; it rises if your voice gets brighter, and falls if your voice gets darker. As such, it's our primary method of scoring progress on vocal resonance training.`,
     },
     f3_a: {
-        label: 'Formant F3 (/a/)',
+        label: `Formant F3 (/a/)`,
         measures:
-            '[PLACEHOLDER — the third formant (F3) in Hz measured on the sustained /a/ vowel; describe what formants are and the units (Hz).]',
+            `Formants are concentrations of acoustic energy around a specific frequency. This is the third formant (F3) in Hz, measured on a sustained /a/ vowel.`,
         whyItMatters:
-            '[PLACEHOLDER — why F3 matters to voice training and which goal/voice-quality aspect it backs.]',
+            `F3 varies with overall vowel production (things that affect F1 and F2 also significantly affect F3). As of 0.3.0, it's currently only included for comprehensiveness.`,
     },
     f1_i: {
-        label: 'Formant F1 (/i/)',
+        label: `Formant F1 (/i/)`,
         measures:
-            '[PLACEHOLDER — the first formant (F1) in Hz measured on the sustained /i/ vowel; describe what formants are and the units (Hz).]',
+            `Formants are concentrations of acoustic energy around a specific frequency. This is the first formant (F1) in Hz, measured on a sustained /i/ vowel.`,
         whyItMatters:
-            '[PLACEHOLDER — why F1 matters to voice training and which goal/voice-quality aspect it backs.]',
+            `F1 varies primarily with vowel height (how close your tongue is to the roof of your mouth). As of 0.3.0, we don't yet support any exercises for sustaining /i/ vowels.`,
     },
     f2_i: {
-        label: 'Formant F2 (/i/)',
+        label: `Formant F2 (/i/)`,
         measures:
-            '[PLACEHOLDER — the second formant (F2) in Hz measured on the sustained /i/ vowel; describe what formants are and the units (Hz).]',
+            `Formants are concentrations of acoustic energy around a specific frequency. This is the second formant (F2) in Hz, measured on a sustained /i/ vowel.`,
         whyItMatters:
-            '[PLACEHOLDER — why F2 matters to voice training and which goal/voice-quality aspect it backs.]',
+             `F2 varies with vowel backness (how close your tongue is to the back of your oral cavity) and larynx position. It broadly corresponds to your vocal resonance; it rises if your voice gets brighter, and falls if your voice gets darker. As such, it's our primary method of scoring progress on vocal resonance training.`,
     },
     f3_i: {
-        label: 'Formant F3 (/i/)',
+        label: `Formant F3 (/i/)`,
         measures:
-            '[PLACEHOLDER — the third formant (F3) in Hz measured on the sustained /i/ vowel; describe what formants are and the units (Hz).]',
+            `Formants are concentrations of acoustic energy around a specific frequency. This is the third formant (F3) in Hz, measured on a sustained /i/ vowel.`,
         whyItMatters:
-            '[PLACEHOLDER — why F3 matters to voice training and which goal/voice-quality aspect it backs.]',
+             `F3 varies with overall vowel production (things that affect F1 and F2 also significantly affect F3). As of 0.3.0, it's currently only included for comprehensiveness.`,
     },
     hnr_a: {
-        label: 'Harmonics-to-noise ratio',
+        label: `Harmonics-to-noise ratio`,
         measures:
-            '[PLACEHOLDER — the harmonics-to-noise ratio (HNR) in dB measured on the sustained /a/ vowel; describe what HNR is (how much of the signal is periodic voice vs. noise) and the units (dB).]',
+            `This is the ratio of periodic (harmonic, voice) energy to noise energy in your recording(s), in dB.`,
         whyItMatters:
-            '[PLACEHOLDER — why HNR matters to voice quality (breathiness/hoarseness) and which goal/voice-quality aspect it backs.]',
+            `HNR strongly corresponds to how breathy your voice sounds. As of 0.3, we're not using it for scoring. However, a lower HNR ratio in your normal speaking voice (<10dB in adults, after accounting for any recording setup problems) is potentially a sign of problems with your vocal tract.`,
     },
     jitter_a: {
-        label: 'Jitter',
+        label: `Jitter`,
         measures:
-            '[PLACEHOLDER — jitter (local) as a fraction measured on the sustained /a/ vowel; describe what jitter is (cycle-to-cycle variation in pitch period).]',
+            `Jitter is your voice's cycle-to-cycle variation in pitch in a recording - micro-instabilities in the vibrations of your vocal cords.`,
         whyItMatters:
-            '[PLACEHOLDER — why jitter matters to voice quality (roughness/hoarseness) and which goal/voice-quality aspect it backs.]',
+            `Jitter corresponds to how unsteady the pitch of your voice sounds. As of 0.3.0, it's currently only included for comprehensiveness, but it can rise if your voice is fatigued.`,
     },
     shimmer_a: {
-        label: 'Shimmer',
+        label: `Shimmer`,
         measures:
-            '[PLACEHOLDER — shimmer (local) as a fraction measured on the sustained /a/ vowel; describe what shimmer is (cycle-to-cycle variation in amplitude).]',
+            `Shimmer is your voice's cycle-to-cycle variation in volume in a recording - micro-instabilities in the vibrations of your vocal cords.`,
         whyItMatters:
-            '[PLACEHOLDER — why shimmer matters to voice quality and which goal/voice-quality aspect it backs.]',
+            `If vocal shimmer is high, it can make your voice sound breathy or hoarse. As of 0.3.0, it's currently only included for comprehensiveness, but it can rise if your voice is fatigued.`,
     },
     intensity_mean: {
-        label: 'Intensity',
+        label: `Intensity`,
         measures:
-            '[PLACEHOLDER — the mean intensity (loudness) in dB over the recording; describe what intensity is and the units (dB).]',
+            `How loud your voice is on average in dB over the recording.`,
         whyItMatters:
-            '[PLACEHOLDER — why loudness matters to voice training and which goal/voice-quality aspect it backs.]',
+            `How loud the recording ends up being depends not only on your voice, but your recording setup, so this is primarily a quality check metric. A recording that's too loud can lead to clipping, while one that's too quiet risks an insufficiently high signal-to-noise ratio.`,
     },
     spectral_centroid: {
-        label: 'Spectral centroid',
+        label: `Spectral centroid`,
         measures:
-            '[PLACEHOLDER — the spectral centroid in Hz, the center of gravity of the spectrum (a brightness proxy); describe what it measures and the units (Hz).]',
+            `The weighted average of all the frequencies (in Hz) present in your recordings. The more prevalent a frequency is, the more heavily it's weighted when computing the average.`,
         whyItMatters:
-            '[PLACEHOLDER — why spectral brightness matters to voice training and which goal/voice-quality aspect it backs.]',
+            `The combination of techniques you use to adjust pitch or resonance will definitionally affect your voice's spectral centroid. However, as of 0.3.0, it's currently only included for comprehensiveness.`
     },
 };
 
