@@ -16,7 +16,13 @@
 //   dialog). Deleted trials are excluded from the session medians.
 // - Quality card (issue #84): each trial shows either "All quality checks
 //   passed" or the specific checks that failed — pretty-printed, with a
-//   severity icon and a toggletip (copy in report/qualityChecks.ts).
+//   severity icon and a toggletip (copy in the shared content repository
+//   src/lib/toggletipContent.ts, re-exported via report/qualityChecks.ts).
+// - Measurements card (issue #86): feature ids are pretty-printed via
+//   featureLabel() with a per-feature toggletip; a no-features error state
+//   replaces the table when no features were extracted from any recording.
+//   All toggletip prose and user-facing feature names live in the shared
+//   content repository (src/lib/toggletipContent.ts).
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -40,6 +46,7 @@ import { CheckIcon, RejectIcon, WarningIcon } from '../components/ui/icons';
 import { Toggletip } from '../components/ui/toggletip';
 import { formatValue } from '../lib/format';
 import { medianFeatures } from '../lib/stats';
+import { FEATURE_INFO, featureLabel } from '../lib/toggletipContent';
 import { CHECK_INFO, qualityState, SEVERITY_CLASSES } from './qualityChecks';
 import type { CheckResult } from './qualityChecks';
 
@@ -295,61 +302,92 @@ export function ReportScreen() {
                     <CardTitle>Measurements</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-left text-muted-foreground">
-                                <th className="pb-2 font-medium">Feature</th>
-                                <th className="pb-2 font-medium">This session</th>
-                                {baselineFeatures && (
-                                    <>
-                                        <th className="pb-2 font-medium">Baseline</th>
-                                        <th className="pb-2 font-medium">Change</th>
-                                    </>
-                                )}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {Object.entries(currentFeatures).map(([featureId, value]) => {
-                                const baselineValue = baselineFeatures?.[featureId];
-                                const delta =
-                                    baselineValue !== undefined ? value - baselineValue : null;
-                                return (
-                                    <tr
-                                        key={featureId}
-                                        data-testid={`feature-${featureId}`}
-                                        data-value={formatValue(value)}
-                                        data-delta={
-                                            delta !== null
-                                                ? `${delta >= 0 ? '+' : ''}${formatValue(delta)}`
-                                                : ''
-                                        }
-                                        className="border-t"
-                                    >
-                                        <td className="py-2">{featureId}</td>
-                                        <td className="py-2">{formatValue(value)}</td>
+                    {Object.keys(currentFeatures).length === 0 ? (
+                        <p data-testid="measurements-empty" className="text-sm text-destructive">
+                            We were unable to extract any measurements from this session's recordings.
+                            Check the quality section for insights into potential setup problems,
+                            and try recording a new session when you're ready.
+                        </p>
+                    ) : (
+                        <>
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="text-left text-muted-foreground">
+                                        <th className="pb-2 font-medium">Feature</th>
+                                        <th className="pb-2 font-medium">This session</th>
                                         {baselineFeatures && (
                                             <>
-                                                <td className="py-2">
-                                                    {baselineValue !== undefined
-                                                        ? formatValue(baselineValue)
-                                                        : '—'}
-                                                </td>
-                                                <td className="py-2">
-                                                    {delta !== null
-                                                        ? `${delta >= 0 ? '+' : ''}${formatValue(delta)}`
-                                                        : '—'}
-                                                </td>
+                                                <th className="pb-2 font-medium">Baseline</th>
+                                                <th className="pb-2 font-medium">Change</th>
                                             </>
                                         )}
                                     </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                    {!baselineFeatures && (
-                        <p className="mt-3 text-sm text-muted-foreground">
-                            No baseline session yet — this session becomes the baseline.
-                        </p>
+                                </thead>
+                                <tbody>
+                                    {Object.entries(currentFeatures).map(([featureId, value]) => {
+                                        const baselineValue = baselineFeatures?.[featureId];
+                                        const delta =
+                                            baselineValue !== undefined
+                                                ? value - baselineValue
+                                                : null;
+                                        const info = FEATURE_INFO[featureId];
+                                        const label = featureLabel(featureId);
+                                        return (
+                                            <tr
+                                                key={featureId}
+                                                data-testid={`feature-${featureId}`}
+                                                data-value={formatValue(value)}
+                                                data-delta={
+                                                    delta !== null
+                                                        ? `${delta >= 0 ? '+' : ''}${formatValue(delta)}`
+                                                        : ''
+                                                }
+                                                className="border-t"
+                                            >
+                                                <td className="py-2">
+                                                    <span className="flex items-center gap-1.5">
+                                                        {label}
+                                                        {info && (
+                                                            <Toggletip
+                                                                label={`What does ${label} mean?`}
+                                                                content={
+                                                                    <>
+                                                                        <p>{info.measures}</p>
+                                                                        <p className="mt-2">
+                                                                            {info.whyItMatters}
+                                                                        </p>
+                                                                    </>
+                                                                }
+                                                            />
+                                                        )}
+                                                    </span>
+                                                </td>
+                                                <td className="py-2">{formatValue(value)}</td>
+                                                {baselineFeatures && (
+                                                    <>
+                                                        <td className="py-2">
+                                                            {baselineValue !== undefined
+                                                                ? formatValue(baselineValue)
+                                                                : '—'}
+                                                        </td>
+                                                        <td className="py-2">
+                                                            {delta !== null
+                                                                ? `${delta >= 0 ? '+' : ''}${formatValue(delta)}`
+                                                                : '—'}
+                                                        </td>
+                                                    </>
+                                                )}
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                            {!baselineFeatures && (
+                                <p className="mt-3 text-sm text-muted-foreground">
+                                    No baseline session yet — this session becomes the baseline.
+                                </p>
+                            )}
+                        </>
                     )}
                 </CardContent>
             </Card>

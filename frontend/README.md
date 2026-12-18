@@ -84,6 +84,12 @@ Radix Popover. The reusable component lives at
   *explaining* a term or concept inline. If a toggletip needs forms or
   complex controls, that's a sign to use a dialog, extend an existing
   screen, or build a new screen instead.
+- **Copy lives in one place (issue #86).** All toggletip prose and
+  user-facing feature names live in `src/lib/toggletipContent.ts` — the
+  single content repository imported by components across screens (goal
+  editors, quality card, measurements card). Add new copy there, not in
+  components, so prose can't drift out of sync and future i18n has one
+  place to translate.
 
 ## Project layout
 

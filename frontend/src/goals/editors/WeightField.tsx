@@ -5,9 +5,7 @@ import type { FieldValues, Path, UseFormRegister } from 'react-hook-form';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Toggletip } from '../../components/ui/toggletip';
-
-const WEIGHT_HELP =
-    `How much this goal component matters relative to other goal components when computing your score for a session. This can range from 0-10, with a weight of 0 completely ignoring the goal (remember that you can remove the goal if you no longer want to work on it at all), and 10 indicating that it's extremely important.`;
+import { WEIGHT_HELP } from '../../lib/toggletipContent';
 
 interface WeightFieldProps<T extends FieldValues> {
     id: string;
