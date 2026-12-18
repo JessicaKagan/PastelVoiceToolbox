@@ -1,4 +1,4 @@
-"""Voice Toolbox — acoustic voice analysis core (measurement layer).
+"""Pastel Voice Toolbox — acoustic voice analysis core (measurement layer).
 
 This package extracts goal-agnostic acoustic features from audio recordings
 using Parselmouth (Praat in Python). See the product spec in ``plans/`` for
@@ -22,4 +22,4 @@ __all__ = [
     "analyze_session",
 ]
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
