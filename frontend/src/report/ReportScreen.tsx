@@ -16,7 +16,13 @@
 //   dialog). Deleted trials are excluded from the session medians.
 // - Quality card (issue #84): each trial shows either "All quality checks
 //   passed" or the specific checks that failed — pretty-printed, with a
-//   severity icon and a toggletip (copy in report/qualityChecks.ts).
+//   severity icon and a toggletip (copy in the shared content repository
+//   src/lib/toggletipContent.ts, re-exported via report/qualityChecks.ts).
+// - Measurements card (issue #86): feature ids are pretty-printed via
+//   featureLabel() with a per-feature toggletip; a no-features error state
+//   replaces the table when no features were extracted from any recording.
+//   All toggletip prose and user-facing feature names live in the shared
+//   content repository (src/lib/toggletipContent.ts).
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -296,6 +302,14 @@ export function ReportScreen() {
                     <CardTitle>Measurements</CardTitle>
                 </CardHeader>
                 <CardContent>
+                    {Object.keys(currentFeatures).length === 0 ? (
+                        <p data-testid="measurements-empty" className="text-sm text-destructive">
+                            [PLACEHOLDER — explain that no measurements could be extracted from
+                            this session's recordings (e.g. the recordings were too quiet or too
+                            short to analyze), and suggest re-recording.]
+                        </p>
+                    ) : (
+                        <>
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="text-left text-muted-foreground">
