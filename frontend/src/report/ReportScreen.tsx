@@ -304,9 +304,9 @@ export function ReportScreen() {
                 <CardContent>
                     {Object.keys(currentFeatures).length === 0 ? (
                         <p data-testid="measurements-empty" className="text-sm text-destructive">
-                            [PLACEHOLDER — explain that no measurements could be extracted from
-                            this session's recordings (e.g. the recordings were too quiet or too
-                            short to analyze), and suggest re-recording.]
+                            We were unable to extract any measurements from this session's recordings.
+                            Check the quality section for insights into potential setup problems,
+                            and try recording a new session when you're ready.
                         </p>
                     ) : (
                         <>
