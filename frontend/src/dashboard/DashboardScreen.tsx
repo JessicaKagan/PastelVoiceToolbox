@@ -39,6 +39,19 @@ import { normalize } from '../lib/stats';
 const GAUGE_MIN_HZ = 80;
 const GAUGE_MAX_HZ = 300;
 
+// Issue #88: Recharts' auto y-axis domain can pick sub-Hz tick steps when the
+// F0 span is small (e.g. ~1 Hz), producing fractional labels like "271.4 Hz"
+// that wrap and get clipped. Force an integer domain with a minimum 1 Hz gap
+// so tick labels stay short and never wrap.
+function integerHzDomain(values: number[]): [number, number] {
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const low = Math.floor(min);
+    let high = Math.ceil(max);
+    if (high - low < 1) high = low + 1; // guarantee at least a 1 Hz gap
+    return [low, high];
+}
+
 function F0Gauge({ goal, currentF0 }: { goal: DashboardGoal; currentF0: number | null }) {
     const f0Component = goal.components.find((component) => component.goal_type === 'f0_target');
     const range = f0Component?.config.target_f0_range as [number, number] | undefined;
@@ -142,6 +155,17 @@ export function DashboardScreen() {
             comfort: session?.self_rating?.comfort ?? null,
         };
     });
+
+    // Issue #88: the F0 y-axis must use an integer domain with a minimum 1 Hz
+    // gap. With `['auto', 'auto']`, Recharts picks fractional tick steps (e.g.
+    // 0.2 Hz) when the F0 span is small, and the resulting labels wrap and get
+    // clipped. `allowDecimals={false}` + a fixed integer domain keeps ticks at
+    // whole Hz. Sessions whose measurements failed contribute `undefined` and
+    // are excluded from the domain computation.
+    const f0Values = dualTrackData
+        .map((point) => point.f0)
+        .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    const f0Domain = f0Values.length > 0 ? integerHzDomain(f0Values) : undefined;
 
     const handleReBaseline = (goalId: number) => {
         const confirmed = window.confirm(
@@ -258,7 +282,12 @@ export function DashboardScreen() {
                             <LineChart data={dualTrackData}>
                                 <CartesianGrid strokeDasharray="3 3" />
                                 <XAxis dataKey="date" />
-                                <YAxis yAxisId="f0" domain={['auto', 'auto']} unit=" Hz" />
+                                <YAxis
+                                    yAxisId="f0"
+                                    domain={f0Domain ?? ['auto', 'auto']}
+                                    allowDecimals={false}
+                                    unit=" Hz"
+                                />
                                 <YAxis
                                     yAxisId="comfort"
                                     orientation="right"
