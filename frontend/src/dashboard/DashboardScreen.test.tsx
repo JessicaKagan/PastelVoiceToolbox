@@ -30,12 +30,22 @@ vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ logout: vi.fn() }) }))
 // chart data without rendering the chart.
 vi.mock('recharts', () => ({
     ResponsiveContainer: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-    LineChart: ({ data }: { data?: unknown }) => (
-        <div data-testid="line-chart" data-chart-data={JSON.stringify(data)} />
+    // Rendering `children` keeps the axis stubs (YAxis below) in the DOM so
+    // tests can capture their props; the data contract stays on the div itself.
+    LineChart: ({ data, children }: { data?: unknown; children?: ReactNode }) => (
+        <div data-testid="line-chart" data-chart-data={JSON.stringify(data)}>{children}</div>
     ),
     Line: () => null,
     XAxis: () => null,
-    YAxis: () => null,
+    // Capture the YAxis props (keyed by yAxisId) so tests can assert the
+    // axis configuration — e.g. the issue #88 integer F0 domain — without
+    // rendering the chart.
+    YAxis: (props: Record<string, unknown>) => (
+        <div
+            data-testid={`y-axis-${String(props.yAxisId ?? 'default')}`}
+            data-yaxis-props={JSON.stringify(props)}
+        />
+    ),
     Tooltip: () => null,
     CartesianGrid: () => null,
     Legend: () => null,
@@ -64,6 +74,12 @@ function renderDashboard() {
 function chartData(testId: string): unknown {
     const chart = within(screen.getByTestId(testId)).getByTestId('line-chart');
     return JSON.parse(chart.dataset.chartData ?? 'null');
+}
+
+function yAxisProps(testId: string, yAxisId: string): Record<string, unknown> {
+    const chart = within(screen.getByTestId(testId));
+    const axis = chart.getByTestId(`y-axis-${yAxisId}`);
+    return JSON.parse(axis.dataset.yaxisProps ?? 'null') as Record<string, unknown>;
 }
 
 describe('DashboardScreen', () => {
@@ -146,6 +162,59 @@ describe('DashboardScreen', () => {
         expect(chartData('dual-track-chart')).toEqual([
             { date: formatDate(SESSION_DATE), f0: 200, comfort: 5 },
         ]);
+    });
+
+    it('forces an integer F0 y-axis domain with a minimum 1 Hz gap (issue #88)', async () => {
+        // A sub-1 Hz F0 span makes Recharts' auto domain emit fractional ticks
+        // (e.g. 0.2 Hz) whose labels wrap and get clipped. The fix pins the
+        // domain to whole Hz with a minimum 1 Hz gap and disallows decimals.
+        mockGetTrends.mockResolvedValue({
+            sessions: [
+                {
+                    id: 1,
+                    user_session_number: 1,
+                    created_at: SESSION_DATE,
+                    features: { f0_mean_sustained: 200.1, f1_a: 700, f2_a: 1200, f3_a: 2800 },
+                },
+                {
+                    id: 2,
+                    user_session_number: 2,
+                    created_at: SESSION_DATE,
+                    features: { f0_mean_sustained: 200.4, f1_a: 700, f2_a: 1200, f3_a: 2800 },
+                },
+            ],
+        });
+        renderDashboard();
+
+        await screen.findByTestId('dual-track-chart');
+        const f0Axis = yAxisProps('dual-track-chart', 'f0');
+        expect(f0Axis.domain).toEqual([200, 201]);
+        expect(f0Axis.allowDecimals).toBe(false);
+    });
+
+    it('expands the F0 y-axis domain to a 1 Hz gap when all values are identical (issue #88)', async () => {
+        mockGetTrends.mockResolvedValue({
+            sessions: [
+                {
+                    id: 1,
+                    user_session_number: 1,
+                    created_at: SESSION_DATE,
+                    features: { f0_mean_sustained: 200, f1_a: 700, f2_a: 1200, f3_a: 2800 },
+                },
+                {
+                    id: 2,
+                    user_session_number: 2,
+                    created_at: SESSION_DATE,
+                    features: { f0_mean_sustained: 200, f1_a: 700, f2_a: 1200, f3_a: 2800 },
+                },
+            ],
+        });
+        renderDashboard();
+
+        await screen.findByTestId('dual-track-chart');
+        const f0Axis = yAxisProps('dual-track-chart', 'f0');
+        expect(f0Axis.domain).toEqual([200, 201]);
+        expect(f0Axis.allowDecimals).toBe(false);
     });
 
     it('triggers re-baseline on confirmation', async () => {
