@@ -7,13 +7,11 @@ import { z } from 'zod';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Toggletip } from '../../components/ui/toggletip';
+import { F0_PITCH_HELP } from '../../lib/toggletipContent';
 import { EditorActions } from './EditorActions';
 import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
-
-const F0_HELP =
-    `The fundamental frequency (F0) of your voice is a measure of its perceived pitch; in short, how high or low your voice sounds. As of 0.3, the initial range here is a placeholder that hasn't been clinically validated. Feel free to adjust it to match your goals!`;
 
 const f0Schema = z
     .object({
@@ -52,7 +50,7 @@ export function F0ComponentEditor({ component, onSave, onRemove, isSaving }: Edi
                         <Label htmlFor={`f0Min-${component.id}`}>Min (Hz)</Label>
                         <Toggletip
                             label="What does the minimum pitch (Hz) mean?"
-                            content={F0_HELP}
+                            content={F0_PITCH_HELP}
                         />
                     </div>
                     <Input
@@ -72,7 +70,7 @@ export function F0ComponentEditor({ component, onSave, onRemove, isSaving }: Edi
                         <Label htmlFor={`f0Max-${component.id}`}>Max (Hz)</Label>
                         <Toggletip
                             label="What does the maximum pitch (Hz) mean?"
-                            content={F0_HELP}
+                            content={F0_PITCH_HELP}
                         />
                     </div>
                     <Input

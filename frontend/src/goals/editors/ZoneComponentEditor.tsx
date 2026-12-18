@@ -9,13 +9,11 @@ import { z } from 'zod';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Toggletip } from '../../components/ui/toggletip';
+import { featureLabel, ZONE_HELP } from '../../lib/toggletipContent';
 import { EditorActions } from './EditorActions';
 import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
-
-const ZONE_HELP =
-    `When you use a goal with a zone target, your objective is to reach and stay within a specific range for your chosen metric, instead of trying to raise or lower it to your satisfaction. As of 0.3, this is used for androgynous voice practice.`
 
 const zoneSchema = z
     .object({
@@ -27,14 +25,6 @@ const zoneSchema = z
         message: 'Min must be below max',
         path: ['zoneMax'],
     });
-
-// Plain-language labels for the features a zone_target component can target,
-// matching the wizard's androgyny direction (issue #9).
-const ZONE_FEATURE_LABELS: Record<string, string> = {
-    f0_mean_sustained: 'Pitch (F0)',
-    f2_a: 'Resonance (F2)',
-    f0_sd_speech: 'Pitch variability',
-};
 
 const DEFAULT_ZONE = [150, 190] as const;
 
@@ -58,7 +48,7 @@ export function ZoneComponentEditor({ component, onSave, onRemove, isSaving }: E
     return (
         <form onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-3" noValidate>
             <p className="text-sm font-medium">
-                Zone target (zone_target · {ZONE_FEATURE_LABELS[featureId] ?? featureId})
+                Zone target (zone_target · {featureLabel(featureId)})
             </p>
             <div className="flex flex-wrap items-end gap-3">
                 <div className="flex flex-col gap-1">

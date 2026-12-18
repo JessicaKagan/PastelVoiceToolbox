@@ -6,13 +6,11 @@ import { z } from 'zod';
 
 import { Label } from '../../components/ui/label';
 import { Toggletip } from '../../components/ui/toggletip';
+import { RESONANCE_HELP } from '../../lib/toggletipContent';
 import { EditorActions } from './EditorActions';
 import { useComponentEditor } from './useComponentEditor';
 import type { EditorProps } from './useComponentEditor';
 import { WeightField } from './WeightField';
-
-const RESONANCE_HELP =
-    `Resonance is responsible for your voice sounding different than that of another person's, even if both of you speak or sing the same pitch. When you're training resonance, we measure the second formant (F2), which rises if your voice gets brighter, and falls if your voice gets darker.`;
 
 const resonanceSchema = z.object({
     direction: z.enum(['brighter', 'darker']),
