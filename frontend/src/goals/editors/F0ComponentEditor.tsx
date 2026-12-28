@@ -1,5 +1,14 @@
 // F0 target component editor (moved from GoalManagementScreen, issue #9
 // refactor). Unchanged behavior: min/max range + weight, direction preserved.
+//
+// DESIGN NOTES
+// ------------
+// - Edits a goal's `f0_target` component config: the target F0 range (min/max,
+//   Hz) and its weight. Validation bounds (50–400 Hz, min < max) mirror the
+//   wizard's f0Schema.
+// - The goal's `direction` is read-only here but preserved on save (issue #48):
+//   editing a lower-pitch goal must not drop the direction metadata. Existing
+//   goals without the field default to "raise".
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';

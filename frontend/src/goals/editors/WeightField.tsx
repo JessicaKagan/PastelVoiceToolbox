@@ -1,4 +1,13 @@
 // Shared weight input for the goal-component editors (issue #9 refactor).
+//
+// DESIGN NOTES
+// ------------
+// - A single weight field reused by every per-type component editor so the
+//   weight UI (label, toggletip, number input, error) lives in one place.
+// - Generic over the editor's RHF form (T extends FieldValues) and takes only
+//   the loosely-typed error object ({ message? }) so each editor can pass its
+//   own form state without coupling this component to a specific schema
+//   (handles RHF's Merge variant shapes).
 
 import type { FieldValues, Path, UseFormRegister } from 'react-hook-form';
 
