@@ -128,6 +128,8 @@ export function ReportScreen() {
     const report = reportQuery.data;
     // Issue #39: a failed analysis has no measurements to show — surface a
     // clear failure state instead of empty Quality/Measurements/Contour cards.
+    // Failed-analysis state: no measurements to show — surface a clear failure
+    // card instead of empty Quality/Measurements/Contour cards (issue #39).
     if (report.status === 'failed') {
         return (
             <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-4">
@@ -176,6 +178,7 @@ export function ReportScreen() {
 
     return (
         <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-4">
+            {/* Header: report title + session number, and back navigation. */}
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-2xl font-semibold">Session report</h1>
@@ -194,6 +197,8 @@ export function ReportScreen() {
                 </p>
             )}
 
+            {/* Quality card: per-trial pass/fail of the backend's quality checks,
+                with a delete / delete-undo action per trial (M5 §5.4). */}
             <Card data-testid="report-quality">
                 <CardHeader>
                     <CardTitle>Quality</CardTitle>
@@ -297,6 +302,9 @@ export function ReportScreen() {
                 </CardContent>
             </Card>
 
+            {/* Measurements card: per-session feature medians vs. the goal's
+                baseline session (client-side diff), or an error state when no
+                features were extracted (issue #86). */}
             <Card data-testid="report-measurements">
                 <CardHeader>
                     <CardTitle>Measurements</CardTitle>
@@ -392,6 +400,8 @@ export function ReportScreen() {
                 </CardContent>
             </Card>
 
+            {/* Contour card: F0 over time for the first recording, fetched on
+                demand; a 404 means raw audio wasn't retained (M5 §5.3). */}
             <Card data-testid="report-contour">
                 <CardHeader>
                     <CardTitle>Pitch contour</CardTitle>
