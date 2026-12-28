@@ -176,6 +176,7 @@ export function DashboardScreen() {
 
     return (
         <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-4">
+            {/* Header: page title + nav (manage goals, settings, session entry, logout). */}
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">Dashboard</h1>
                 <div className="flex gap-2">
@@ -196,6 +197,7 @@ export function DashboardScreen() {
                 </div>
             </div>
 
+            {/* Empty state: no sessions yet — prompt the user to complete one. */}
             {trends.length === 0 && (
                 <Card>
                     <CardContent className="py-6 text-center text-muted-foreground">
@@ -204,6 +206,8 @@ export function DashboardScreen() {
                 </Card>
             )}
 
+            {/* Goals list: one row per goal with name, overall progress, and a
+                Re-baseline action (derived from dashboard.goals). */}
             {dashboard.goals.length > 0 && (
                 <Card>
                     <CardHeader>
@@ -239,6 +243,8 @@ export function DashboardScreen() {
                 </Card>
             )}
 
+            {/* Pitch vs. target: the F0 gauge renders the goal's target band and
+                the latest measured F0 (from the trends query). */}
             {f0Goal && (
                 <Card>
                     <CardHeader>
@@ -250,6 +256,7 @@ export function DashboardScreen() {
                 </Card>
             )}
 
+            {/* Resonance trends: per-session F1/F2/F3 from the trends query. */}
             {resonanceData.length > 0 && (
                 <Card data-testid="resonance-chart">
                     <CardHeader>
@@ -272,6 +279,8 @@ export function DashboardScreen() {
                 </Card>
             )}
 
+            {/* Objective vs. subjective: joins the trends F0 series with the
+                dashboard sessions' comfort ratings by session id. */}
             {dualTrackData.length > 0 && (
                 <Card data-testid="dual-track-chart">
                     <CardHeader>
@@ -316,6 +325,8 @@ export function DashboardScreen() {
                 </Card>
             )}
 
+            {/* Recent sessions: up to the 5 most recent; a pending session offers
+                Continue/Cancel (issue #79) instead of a report link. */}
             {dashboard.sessions.length > 0 && (
                 <Card>
                     <CardHeader>
