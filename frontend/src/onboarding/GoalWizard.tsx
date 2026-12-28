@@ -285,6 +285,8 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
                     <CardDescription>What would you like to work toward?</CardDescription>
                 </CardHeader>
                 <CardContent>
+                    {/* Direction picker: the choice maps to goal components (see
+                        buildGoal) — a plain button list, not a validated form. */}
                     <div className="flex flex-col gap-3">
                         {DIRECTIONS.map((option) => (
                             <button
@@ -306,6 +308,8 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
                             </button>
                         ))}
 
+                        {/* F0 form: shown only for pitch-involving directions; the
+                            target range is a validated RHF + Zod form (bounds, min < max). */}
                         {needsF0 && (
                             <form
                                 onSubmit={handleSubmit(handleConfirm)}
@@ -365,6 +369,8 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
                             </form>
                         )}
 
+                        {/* Resonance-only path: no F0 form — create with the default
+                            F0 range (the values are unused for a resonance goal). */}
                         {(direction === 'brighten_resonance' || direction === 'darker_resonance') && (
                             <>
                                 {error && (
