@@ -213,32 +213,34 @@ export function DashboardScreen() {
                     <CardHeader>
                         <CardTitle>Goals</CardTitle>
                     </CardHeader>
-                    <CardContent className="flex flex-col gap-4">
-                        {dashboard.goals.map((goal) => (
-                            <div
-                                key={goal.id}
-                                data-testid={`goal-${goal.id}`}
-                                data-progress={goal.last_progress?.overall ?? ''}
-                                className="flex items-center justify-between gap-4 border-b pb-3 last:border-b-0 last:pb-0"
-                            >
-                                <div>
-                                    <p className="font-medium">{goal.name}</p>
-                                    <p className="text-sm text-muted-foreground">
-                                        {goal.last_progress
-                                            ? `${Math.round(goal.last_progress.overall * 100)}% progress`
-                                            : 'No progress yet'}
-                                    </p>
-                                </div>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => handleReBaseline(goal.id)}
-                                    disabled={reBaselineMutation.isPending}
+                    <CardContent>
+                        <ul className="flex flex-col gap-4">
+                            {dashboard.goals.map((goal) => (
+                                <li
+                                    key={goal.id}
+                                    data-testid={`goal-${goal.id}`}
+                                    data-progress={goal.last_progress?.overall ?? ''}
+                                    className="flex items-center justify-between gap-4 border-b pb-3 last:border-b-0 last:pb-0"
                                 >
-                                    Re-baseline
-                                </Button>
-                            </div>
-                        ))}
+                                    <div>
+                                        <p className="font-medium">{goal.name}</p>
+                                        <p className="text-sm text-muted-foreground">
+                                            {goal.last_progress
+                                                ? `${Math.round(goal.last_progress.overall * 100)}% progress`
+                                                : 'No progress yet'}
+                                        </p>
+                                    </div>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => handleReBaseline(goal.id)}
+                                        disabled={reBaselineMutation.isPending}
+                                    >
+                                        Re-baseline
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
                     </CardContent>
                 </Card>
             )}
@@ -332,50 +334,55 @@ export function DashboardScreen() {
                     <CardHeader>
                         <CardTitle>Recent sessions</CardTitle>
                     </CardHeader>
-                    <CardContent className="flex flex-col gap-2">
-                        {dashboard.sessions.slice(0, 5).map((session) =>
-                            session.status === 'pending' ? (
-                                // Issue #79: a pending session is not reportable.
-                                // Offer Continue (resume-as-restart) or Cancel
-                                // (hard-delete) instead of a report link.
-                                <div
+                    <CardContent>
+                        <ul className="flex flex-col gap-2">
+                            {dashboard.sessions.slice(0, 5).map((session) => (
+                                <li
                                     key={session.id}
                                     className="flex items-center justify-between gap-2 text-sm"
                                 >
-                                    <span>
-                                        Session #{session.user_session_number} ·{' '}
-                                        {formatDate(session.created_at)} · {session.status}
-                                    </span>
-                                    <div className="flex items-center gap-2">
-                                        <Button asChild variant="outline" size="sm">
-                                            <Link to={`/session?resume=${session.id}`}>
-                                                Continue
-                                            </Link>
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => cancelSessionMutation.mutate(session.id)}
-                                            disabled={cancelSessionMutation.isPending}
+                                    {session.status === 'pending' ? (
+                                        // Issue #79: a pending session is not reportable.
+                                        // Offer Continue (resume-as-restart) or Cancel
+                                        // (hard-delete) instead of a report link.
+                                        <>
+                                            <span>
+                                                Session #{session.user_session_number} ·{' '}
+                                                {formatDate(session.created_at)} · {session.status}
+                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                <Button asChild variant="outline" size="sm">
+                                                    <Link to={`/session?resume=${session.id}`}>
+                                                        Continue
+                                                    </Link>
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        cancelSessionMutation.mutate(session.id)
+                                                    }
+                                                    disabled={cancelSessionMutation.isPending}
+                                                >
+                                                    Cancel
+                                                </Button>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        // The route param is the global session id (the
+                                        // backend looks reports up by id); only the
+                                        // displayed label uses the per-user number.
+                                        <Link
+                                            to={`/sessions/${session.id}/report`}
+                                            className="text-sm text-primary underline-offset-4 hover:underline"
                                         >
-                                            Cancel
-                                        </Button>
-                                    </div>
-                                </div>
-                            ) : (
-                                <Link
-                                    // The route param is the global session id (the
-                                    // backend looks reports up by id); only the
-                                    // displayed label uses the per-user number.
-                                    key={session.id}
-                                    to={`/sessions/${session.id}/report`}
-                                    className="text-sm text-primary underline-offset-4 hover:underline"
-                                >
-                                    Session #{session.user_session_number} ·{' '}
-                                    {formatDate(session.created_at)} · {session.status}
-                                </Link>
-                            ),
-                        )}
+                                            Session #{session.user_session_number} ·{' '}
+                                            {formatDate(session.created_at)} · {session.status}
+                                        </Link>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
                     </CardContent>
                 </Card>
             )}

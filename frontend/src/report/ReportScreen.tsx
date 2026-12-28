@@ -203,13 +203,14 @@ export function ReportScreen() {
                 <CardHeader>
                     <CardTitle>Quality</CardTitle>
                 </CardHeader>
-                <CardContent className="flex flex-col gap-4">
+                <CardContent>
                     {report.recordings.length === 0 ? (
                         <p data-testid="quality-empty" className="text-sm text-muted-foreground">
                             No trials to show — this session has no recordings.
                         </p>
                     ) : (
-                        report.recordings.map((recording, index) => {
+                        <ol className="flex flex-col gap-4">
+                        {report.recordings.map((recording, index) => {
                             const checks = (recording.quality.checks ?? {}) as Record<
                                 string,
                                 CheckResult
@@ -219,7 +220,7 @@ export function ReportScreen() {
                                 ([, result]) => result !== 'pass',
                             );
                             return (
-                                <div
+                                <li
                                     key={recording.id}
                                     data-testid={`quality-trial-${index}`}
                                     data-checks={JSON.stringify(checks)}
@@ -295,9 +296,10 @@ export function ReportScreen() {
                                             })}
                                         </ul>
                                     )}
-                                </div>
+                                </li>
                             );
-                        })
+                        })}
+                        </ol>
                     )}
                 </CardContent>
             </Card>

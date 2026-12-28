@@ -288,25 +288,28 @@ export function GoalWizard({ onCreated }: GoalWizardProps) {
                     {/* Direction picker: the choice maps to goal components (see
                         buildGoal) — a plain button list, not a validated form. */}
                     <div className="flex flex-col gap-3">
+                        <ul className="flex flex-col gap-3">
                         {DIRECTIONS.map((option) => (
-                            <button
-                                key={option.value}
-                                type="button"
-                                onClick={() => setDirection(option.value)}
-                                aria-pressed={direction === option.value}
-                                className={cn(
-                                    'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors',
-                                    direction === option.value
-                                        ? 'border-primary bg-primary/5'
-                                        : 'border-border hover:bg-muted',
-                                )}
-                            >
-                                <span className="font-medium">{option.label}</span>
-                                <span className="text-sm text-muted-foreground">
-                                    {option.description}
-                                </span>
-                            </button>
+                            <li key={option.value}>
+                                <button
+                                    type="button"
+                                    onClick={() => setDirection(option.value)}
+                                    aria-pressed={direction === option.value}
+                                    className={cn(
+                                        'flex w-full flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors',
+                                        direction === option.value
+                                            ? 'border-primary bg-primary/5'
+                                            : 'border-border hover:bg-muted',
+                                    )}
+                                >
+                                    <span className="font-medium">{option.label}</span>
+                                    <span className="text-sm text-muted-foreground">
+                                        {option.description}
+                                    </span>
+                                </button>
+                            </li>
                         ))}
+                    </ul>
 
                         {/* F0 form: shown only for pitch-involving directions; the
                             target range is a validated RHF + Zod form (bounds, min < max). */}
