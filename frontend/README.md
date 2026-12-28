@@ -91,6 +91,35 @@ Radix Popover. The reusable component lives at
   components, so prose can't drift out of sync and future i18n has one
   place to translate.
 
+## Inline documentation convention (issue #93)
+
+The frontend self-documents so future developers and agents can understand each
+component without re-deriving it. The convention is three tiers:
+
+1. **Purpose comment** — every source file starts with a one-line comment
+   saying what it is (most files already do).
+2. **`DESIGN NOTES` header** — only when the file holds non-obvious
+   technical/design decisions (a known trade-off, a rejected alternative, an
+   invariant that isn't visible in the code). Written in `//`-style comments
+   right below the purpose line. Keep it concise and current; **remove anything
+   that ceases to be relevant** so it doesn't grow stale or overload readers.
+3. **Section comments** — in the large render trees (screens with many
+   conditional template regions), a concise comment above each major section
+   summarizing *what it renders* and *how it gets its data* (e.g. which query
+   or derived value feeds it). These are orientation, not essays — one or two
+   lines each.
+
+**Prefer semantic HTML tags.** Reach for the tag that names the content — a
+list of items (recent sessions, goals, trials, rating buttons) is `ul`/`ol` +
+`li`, a section is `section`, a figure is `figure` — rather than a generic
+`div`. When you switch from a generic tag to a semantic tag, **account for the
+default and Tailwind styles** (Tailwind v4's preflight resets list styles, so
+`ul`/`ol` + `li` render like `div`s, but an element like `button` or `section`
+may carry default user-agent styling that needs an explicit class). Pastel
+prefers semantic tags where appearance-neutral; when a change would alter
+appearance/behavior, add a short comment noting the preferred tag instead of
+changing it, so a later pass can adopt it safely.
+
 ## Project layout
 
 ```
