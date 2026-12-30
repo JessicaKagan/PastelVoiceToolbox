@@ -83,6 +83,18 @@ python e2e/e2e_check.py
   (docker-compose). Route guards live in `frontend/src/auth/guards.tsx`; the
   API client (in-memory token, refresh-on-401) is `frontend/src/api/client.ts`.
 - **Keep READMEs up to date.** Stale READMEs make it harder for developers to install and contribute to Pastel. Whenever you make a major architectural change or update dependencies, inspect the README.md files for out of date information and update it accordingly.
+- **Self-documenting frontend components (issue #93).** The frontend uses a
+  three-tier inline-documentation convention: (1) a one-line purpose comment at
+  the top of every file; (2) a `DESIGN NOTES` header only when the file holds
+  non-obvious technical/design decisions — keep it concise and current, and
+  remove anything that ceases to be relevant; (3) concise per-section comments
+  in the large render trees, summarizing what each template region does and how
+  it consumes data. Prefer semantic HTML tags and update previous components as
+  needed; when switching from a generic tag to a semantic one, account for the
+  default and Tailwind styles (Tailwind v4's preflight resets list styles, so
+  `ul`/`ol` + `li` for lists of items), and when a tag change would alter
+  appearance/behavior, add a comment noting the preferred tag instead.
+  Details: [`frontend/README.md`](frontend/README.md).
 
 ### GitHub access (private repo) — GitHub MCP, `gh` fallback
 

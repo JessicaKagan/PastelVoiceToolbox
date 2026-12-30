@@ -72,6 +72,7 @@ export function GoalManagementScreen() {
 
     return (
         <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-4">
+            {/* Header: page title + back navigation to the dashboard. */}
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">Manage goals</h1>
                 <Button asChild variant="outline">
@@ -79,6 +80,7 @@ export function GoalManagementScreen() {
                 </Button>
             </div>
 
+            {/* Empty state: no goals yet — the wizard (onboarding) creates them. */}
             {goalsQuery.data.length === 0 && (
                 <Card>
                     <CardContent className="py-6 text-center text-muted-foreground">
@@ -87,6 +89,12 @@ export function GoalManagementScreen() {
                 </Card>
             )}
 
+            {/* One card per goal: header (name + Re-baseline with help), then a
+                ComponentEditor for each of the goal's components. The editor
+                dispatch is a registry lookup on goal_type (issue #9). Each card
+                is a <section>-shaped region (the shadcn Card renders a div); a
+                section tag would be preferred but is deferred from issue #93's 
+                work as non-neutral. */}
             {goalsQuery.data.map((goal) => (
                 <Card key={goal.id}>
                     <CardHeader className="flex-row items-center justify-between">

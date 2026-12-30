@@ -34,27 +34,29 @@ export function SelfRating({ onSubmit, isSubmitting }: SelfRatingProps) {
                 </CardHeader>
                 <CardContent>
                     <div className="flex flex-col gap-4">
-                        <div className="flex justify-between gap-1">
+                        {/* The 1–7 Likert scale is an ordered list of options. */}
+                        <ol className="flex justify-between gap-1">
                             {Array.from({ length: RATING_COUNT }, (_, index) => index + 1).map(
                                 (value) => (
-                                    <button
-                                        key={value}
-                                        type="button"
-                                        onClick={() => setRating(value)}
-                                        aria-pressed={rating === value}
-                                        aria-label={`${value} of ${RATING_COUNT}`}
-                                        className={cn(
-                                            'h-10 w-10 rounded-full border text-sm font-medium transition-colors',
-                                            rating === value
-                                                ? 'border-primary bg-primary text-primary-foreground'
-                                                : 'border-border hover:bg-muted',
-                                        )}
-                                    >
-                                        {value}
-                                    </button>
+                                    <li key={value}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setRating(value)}
+                                            aria-pressed={rating === value}
+                                            aria-label={`${value} of ${RATING_COUNT}`}
+                                            className={cn(
+                                                'h-10 w-10 rounded-full border text-sm font-medium transition-colors',
+                                                rating === value
+                                                    ? 'border-primary bg-primary text-primary-foreground'
+                                                    : 'border-border hover:bg-muted',
+                                            )}
+                                        >
+                                            {value}
+                                        </button>
+                                    </li>
                                 ),
                             )}
-                        </div>
+                        </ol>
                         <div className="flex justify-between text-xs text-muted-foreground">
                             <span>{LOW_ANCHOR}</span>
                             <span>{HIGH_ANCHOR}</span>

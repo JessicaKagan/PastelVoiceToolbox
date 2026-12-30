@@ -1,5 +1,15 @@
 // Resonance direction component editor (moved from GoalManagementScreen,
 // issue #9 refactor). Unchanged behavior: direction select + weight.
+//
+// DESIGN NOTES
+// ------------
+// - Edits a goal's `resonance_trend` component config: the direction
+//   (brighter / darker, i.e. F2 up / down) and its weight. The config carries
+//   only `direction`; the schema is a simple enum + weight, so this is the
+//   simplest of the component editors.
+// - An existing goal without a direction defaults to "brighter" (matching the
+//   backend default, issue #59), so the select is always initialized to a
+//   valid value.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';

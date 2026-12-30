@@ -381,6 +381,7 @@ export function SessionFlow() {
         }
     };
 
+    // Phase: mic — request permission before any recording can happen.
     if (sessionPhase === 'mic') {
         return (
             <div className="flex min-h-svh items-center justify-center p-4">
@@ -408,6 +409,8 @@ export function SessionFlow() {
         );
     }
 
+    // Phase: config — two-step stimulus selection (kind → stimulus) from the
+    // allowed set (issue #72/#73) plus the raw-audio opt-in.
     if (sessionPhase === 'config') {
         if (stimuliQuery.isLoading || goalsQuery.isLoading) {
             return (
@@ -498,6 +501,8 @@ export function SessionFlow() {
         );
     }
 
+    // Phase: trials — record the selected stimulus TRIAL_COUNT times; each
+    // trial goes idle → recording → review (upload / re-record).
     if (sessionPhase === 'trials') {
         if (stimuliQuery.isLoading || goalsQuery.isLoading) {
             return (
@@ -561,10 +566,12 @@ export function SessionFlow() {
         );
     }
 
+    // Phase: rating — capture the user's comfort self-rating (1–7 Likert).
     if (sessionPhase === 'rating') {
         return <SelfRating onSubmit={handleRatingSubmit} isSubmitting={isRatingSubmitting} />;
     }
 
+    // Phase: analyzing — the backend measures the uploads; show a spinner.
     if (sessionPhase === 'analyzing') {
         return (
             <div className="flex min-h-svh items-center justify-center p-4 text-center">
@@ -576,6 +583,7 @@ export function SessionFlow() {
         );
     }
 
+    // Phase: done — session complete; link to the report or the dashboard.
     return (
         <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-4 text-center">
             <div>

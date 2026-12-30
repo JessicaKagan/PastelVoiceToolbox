@@ -2,6 +2,17 @@
 // and preserves the component's feature_id (what the zone scores). F2 (Hz) and
 // variability (F0 SD) need wider bounds than the F0 editor's 50–400 Hz schema,
 // so this editor has its own.
+//
+// DESIGN NOTES
+// ------------
+// - Edits a goal's `zone_target` component config: the target_zone range and
+//   weight. The `feature_id` (what the zone scores, e.g. f0_mean_sustained,
+//   f2_a, f0_sd_speech) is fixed per component and preserved, not editable —
+//   the editor only changes the range and weight.
+// - Validation bounds (0–5000) are wider than the F0 editor's 50–400 Hz because
+//   formants (F2 in Hz) and variability (F0 SD) live on very different scales.
+//   The feature name in the header is pretty-printed via `featureLabel`
+//   (issue #86) with a raw-id fallback.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
