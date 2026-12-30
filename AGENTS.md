@@ -96,17 +96,15 @@ python e2e/e2e_check.py
   appearance/behavior, add a comment noting the preferred tag instead.
   Details: [`frontend/README.md`](frontend/README.md).
 
-### GitHub access (private repo) — GitHub MCP, `gh` fallback
+### GitHub access — GitHub MCP, `gh` fallback
 
-This repo is **private**: unauthenticated HTTP fetch of GitHub resources
-(issues, PRs, projects) always fails. Read GitHub data through the **GitHub
-MCP server** (preferred) or the `gh` CLI (fallback), both of which use your
-local credentials.
+Read GitHub data (issues, PRs, projects) through the **GitHub MCP server**
+(preferred) or the `gh` CLI (fallback), both of which use your local
+credentials.
 
-- **URLs are for humans, not for fetching.** Whenever you see a
-  `github.com/JessicaKagan/...` link in this repo, do NOT fetch it over HTTP —
-  translate it to the equivalent MCP tool or `gh` command. The **issue number
-  is the canonical handle**.
+- **The issue number is the canonical handle.** Whenever you see a
+  `github.com/JessicaKagan/...` link in this repo, prefer the equivalent MCP
+  tool or `gh` command — the issue number is the stable reference.
 - **MCP toolset requirement.** The GitHub MCP server groups tools into
   *toolsets*, and the default set (`context, repos, issues, pull_requests,
   users`) does **not** include `projects`. To read the board (Status/Priority/
@@ -127,7 +125,4 @@ local credentials.
   `gh api graphql` for board queries. `gh issue view <N> --comments` is the
   fallback for a full thread.
 - **If a lookup fails (MCP or `gh`): stop and ask the human.** Never fabricate
-  issue content and never fall back to a web fetch.
-- **If the repo ever goes public, delete this subsection** — the private-repo
-  access rule exists because the repo is private; the issue-as-source-of-truth
-  conventions above remain.
+  issue content.

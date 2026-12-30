@@ -20,12 +20,11 @@ useful, change the rule rather than accumulating exceptions.
 
 ### GitHub access — GitHub MCP (preferred), `gh` fallback
 
-The repo is **private**: unauthenticated HTTP fetch of GitHub resources always
-fails. Agents (and anyone scripting) read issues, PRs, and the board through
-the **GitHub MCP server** (preferred) or the `gh` CLI (fallback), both with
-local credentials. URLs in this repo are for humans; the **issue number is the
-canonical handle** — translate any `github.com/JessicaKagan/...` link to the
-equivalent MCP tool or `gh` command.
+Agents (and anyone scripting) read issues, PRs, and the board through the
+**GitHub MCP server** (preferred) or the `gh` CLI (fallback), both with local
+credentials. The **issue number is the canonical handle** — prefer the
+equivalent MCP tool or `gh` command over fetching a `github.com/JessicaKagan/...`
+URL.
 
 **MCP toolset requirement.** The GitHub MCP server groups tools into
 *toolsets*; the default set (`context, repos, issues, pull_requests, users`)
@@ -53,11 +52,7 @@ exact mechanism is out of scope here.
 
 If the `projects` toolset isn't enabled, use the `gh` fallback for board data.
 If a lookup fails (MCP or `gh`): **stop and ask the human** — never fabricate
-issue content, never fall back to a web fetch.
-
-If the repo ever goes public, drop this subsection — the private-repo access
-rule exists because the repo is private. The issue-as-source-of-truth
-conventions (spec lifecycle, dispatch contract) remain regardless.
+issue content.
 
 ## Board anatomy (project 3)
 
@@ -134,7 +129,7 @@ in AGENTS.md and this file, which the agent auto-loads. Four parts:
    with an `Issue: #N` header first (bug tiers apply); spec + code in **one
    PR**; PR description ends with `Closes #N`; the issue's Out-of-scope list
    is binding; if the MCP or `gh` is missing or a lookup fails → stop and ask,
-   never fabricate, never fall back to a web fetch.
+   never fabricate issue content.
 4. **DoD** — tests green (frontend vitest from PowerShell per AGENTS.md,
    backend `pytest -q`), `tsc -b` + lint clean, PR opened, issue Spec
    reference updated.
@@ -143,8 +138,7 @@ Worked example (issue #51):
 
 ```text
 Work on GitHub issue #51 ("Add usability features for verifying recordings")
-in this repo (private — read GitHub data via the GitHub MCP, never by
-fetching URLs).
+in this repo (read GitHub data via the GitHub MCP or `gh`).
 
 First: read the issue with the GitHub MCP `issue_read` (methods `get` and
 `get_comments` for the full thread). If the Spec reference field is empty,
