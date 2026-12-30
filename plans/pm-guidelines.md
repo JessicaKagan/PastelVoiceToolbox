@@ -129,7 +129,7 @@ in AGENTS.md and this file, which the agent auto-loads. Four parts:
    with an `Issue: #N` header first (bug tiers apply); spec + code in **one
    PR**; PR description ends with `Closes #N`; the issue's Out-of-scope list
    is binding; if the MCP or `gh` is missing or a lookup fails → stop and ask,
-   never fabricate, never fall back to a web fetch.
+   never fabricate issue content.
 4. **DoD** — tests green (frontend vitest from PowerShell per AGENTS.md,
    backend `pytest -q`), `tsc -b` + lint clean, PR opened, issue Spec
    reference updated.

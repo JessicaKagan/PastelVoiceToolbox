@@ -3,7 +3,7 @@
 > **Issue:** [#93](https://github.com/JessicaKagan/PastelVoiceToolbox/issues/93)<br>
 > **Board:** Size (S), Priority (P — mirror the board; the board is the source of truth)<br>
 > **Status:** Draft *(delete after the PR merges — the merged spec is the record)*<br>
-> **Agents:** read this issue via `gh issue view 93` — never fetch the URL (private repo)
+> **Agents:** read this issue via `gh issue view 93`
 
 ## 1. Summary
 

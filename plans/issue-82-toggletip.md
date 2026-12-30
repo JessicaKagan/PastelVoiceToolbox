@@ -4,7 +4,7 @@
 > **Issue:** [#82](https://github.com/JessicaKagan/PastelVoiceToolbox/issues/82)<br>
 > **Board:** Size 3, Priority P1 (mirror the board; the board is the source of truth)
 > **Status:** Draft *(delete after the PR merges — the merged spec is the record)*
-> **Agents:** read this issue via `gh issue view 82` — never fetch the URL (private repo)
+> **Agents:** read this issue via `gh issue view 82`
 
 ## 1. Summary
 
